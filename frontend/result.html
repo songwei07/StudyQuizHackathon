@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyQuiz - Quiz result</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="student.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
+      <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle navigation">&#9776;</button>
+      <nav id="main-nav" class="main-nav" aria-label="Main navigation">
+        <a href="student.html" class="nav-link">Dashboard</a>
+        <a href="result.html" class="nav-link active" aria-current="page">Result</a>
+        <span class="nav-user"><span id="nav-user-name"></span> <span id="nav-user-role" class="badge"></span></span>
+        <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="result-error" class="banner error hidden" role="alert"></div>
+
+    <!-- Score summary -->
+    <section id="result-summary" class="card section hidden" aria-labelledby="result-title">
+      <h1 id="result-title">Quiz complete</h1>
+      <div class="score-panel">
+        <div id="score-circle" class="score-circle" role="img" aria-label="Score">
+          <span id="score-percent">0%</span>
+        </div>
+        <div>
+          <p id="score-detail" style="font-size:1.2rem;font-weight:700;margin-bottom:0.4rem"></p>
+          <p id="pass-status"></p>
+          <div class="row-actions" style="margin-top:1rem">
+            <a href="student.html" class="btn btn-primary">Back to dashboard</a>
+            <a href="student.html#start-quiz-section" class="btn btn-secondary">Take another quiz</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Question-by-question review -->
+    <section id="review-section" class="section hidden" aria-labelledby="review-title">
+      <div class="section-head">
+        <h2 id="review-title">Review your answers</h2>
+        <span class="muted">Use "Explain this" on any wrong answer to get an AI explanation.</span>
+      </div>
+      <ol id="review-list" class="review-list"></ol>
+    </section>
+  </main>
+
+  <!-- One review card is cloned from this template for each question -->
+  <template id="review-item-template">
+    <li class="review-item">
+      <div class="row-actions">
+        <span class="badge review-status"></span>
+        <span class="muted review-number"></span>
+      </div>
+      <p class="review-question"></p>
+      <div class="review-answers">
+        <div>Your answer: <strong class="review-your-answer"></strong></div>
+        <div class="review-correct-line">Correct answer: <strong class="review-correct-answer"></strong></div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm explain-button">Explain this</button>
+      <div class="output-box explain-output hidden" aria-live="polite"></div>
+    </li>
+  </template>
+
+  <footer class="site-footer">
+    <div class="container">StudyQuiz &middot; WIX1002 FOP Hackathon &middot; Supporting UN SDG 4: Quality Education</div>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/mock.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/result.js"></script>
+</body>
+</html>

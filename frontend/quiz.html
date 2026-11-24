@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyQuiz - Quiz</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="student.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
+      <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle navigation">&#9776;</button>
+      <nav id="main-nav" class="main-nav" aria-label="Main navigation">
+        <a href="student.html" class="nav-link">Dashboard</a>
+        <a href="quiz.html" class="nav-link active" aria-current="page">Quiz</a>
+        <span class="nav-user"><span id="nav-user-name"></span> <span id="nav-user-role" class="badge"></span></span>
+        <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="quiz-error" class="banner error hidden" role="alert"></div>
+    <div id="quiz-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading your questions...</div>
+
+    <section id="quiz-card" class="card quiz-card hidden" aria-labelledby="quiz-title">
+      <h1 id="quiz-title">Quiz</h1>
+      <div id="quiz-meta" class="quiz-meta"></div>
+
+      <div class="progress-text">
+        <span id="quiz-progress-text">Question 1 of 1</span>
+        <span id="quiz-answered-text">0 answered</span>
+      </div>
+      <progress id="quiz-progress-bar" value="0" max="1" aria-label="Quiz progress"></progress>
+
+      <form id="question-form" novalidate>
+        <fieldset style="border:none;padding:0;margin:0">
+          <legend id="question-text" class="question-text"></legend>
+          <div id="options-list" class="options-list" role="radiogroup" aria-labelledby="question-text"></div>
+        </fieldset>
+
+        <div class="quiz-nav">
+          <button type="button" id="prev-button" class="btn btn-secondary">&larr; Previous</button>
+          <button type="button" id="next-button" class="btn btn-primary">Next &rarr;</button>
+          <button type="submit" id="submit-button" class="btn btn-primary hidden">Submit quiz</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">StudyQuiz &middot; WIX1002 FOP Hackathon &middot; Supporting UN SDG 4: Quality Education</div>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/mock.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/quiz.js"></script>
+</body>
+</html>
