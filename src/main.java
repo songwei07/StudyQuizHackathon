@@ -3,5 +3,6 @@ public class main {
         System.out.println("Hello");
         System.out.println("I am song wei");
         System.out.println("hsdjfihdsfhoi");
+        System.out.println("Lai hwee ren");
     }
 }
