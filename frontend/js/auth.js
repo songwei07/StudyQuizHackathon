@@ -1,146 +1,211 @@
 /* ==========================================================
-   auth.js - who is logged in, page protection, navbar, login page.
-   The browser only REMEMBERS who logged in (sessionStorage).
+   auth.js - guest-first session, navbar and the login/sign-up dialog.
+
+   Nobody is forced to log in. On the first visit the backend gives
+   the browser a GUEST id, which is remembered in localStorage.
+   Logging in or signing up replaces it with a MEMBER id (and the
+   backend attaches the guest's earlier history to the account).
    The Java backend decides what each role is allowed to do.
    ========================================================== */
 
-const SESSION_KEY = 'studyquiz_user';
+const USER_KEY = 'studyquiz_user';
 
-/** Return the saved user {userId, role, fullName} or null. */
+/** Return the saved user {userId, role, displayName} or null. */
 function getCurrentUser() {
   try {
-    return JSON.parse(sessionStorage.getItem(SESSION_KEY));
+    return JSON.parse(localStorage.getItem(USER_KEY));
   } catch (error) {
     return null;
   }
 }
 
-/** Remember the user returned by the backend after login. */
+/** Remember the user returned by the backend. */
 function saveCurrentUser(user) {
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
-/** Forget the user and go back to the login page. */
-function logout() {
-  sessionStorage.removeItem(SESSION_KEY);
-  window.location.href = 'login.html';
-}
-
-/** Home page for each role. */
-function homePageFor(user) {
-  return user.role === 'TEACHER' ? 'teacher.html' : 'student.html';
+/** True when the user is a registered member (not a guest). */
+function isMember(user) {
+  return !!user && user.role !== 'GUEST';
 }
 
 /**
- * Call at the top of every protected page.
- * Sends visitors to the login page if nobody is logged in,
- * or to their own dashboard if the page belongs to another role.
- * Returns the user when access is fine, otherwise null.
+ * Call at the top of every page.
+ * Makes sure there is a user (creating a guest if needed), fills the navbar
+ * and returns the user. Returns null when the backend cannot be reached.
  */
-function requireLogin(requiredRole) {
-  const user = getCurrentUser();
+async function initSession() {
+  let user = getCurrentUser();
   if (!user) {
-    window.location.href = 'login.html';
-    return null;
+    try {
+      user = await api.guestStart();
+      saveCurrentUser(user);
+    } catch (error) {
+      user = null; // pages show their own error message when their requests fail
+    }
   }
-  if (requiredRole && user.role !== requiredRole) {
-    window.location.href = homePageFor(user);
-    return null;
-  }
+  initNavbar(user);
   return user;
 }
 
-/** Fill the navbar with the user's name, wire the logout button and the mobile menu. */
+/** Fill the navbar, highlight the current page, wire the buttons and mobile menu. */
 function initNavbar(user) {
-  const nameElement = $('#nav-user-name');
-  const roleElement = $('#nav-user-role');
-  if (nameElement) { nameElement.textContent = user.fullName; }
-  if (roleElement) { roleElement.textContent = user.role === 'TEACHER' ? 'Teacher' : 'Student'; }
+  const page = window.location.pathname.split('/').pop() || 'index.html';
+  $all('.main-nav .nav-link').forEach(function (link) {
+    if (link.getAttribute('href') === page) {
+      link.classList.add('active');
+      link.setAttribute('aria-current', 'page');
+    }
+  });
 
-  const logoutButton = $('#logout-button');
-  if (logoutButton) { logoutButton.addEventListener('click', logout); }
+  const member = isMember(user);
+  $('#nav-auth').classList.toggle('hidden', member);
+  $('#nav-user').classList.toggle('hidden', !member);
+  if (member) { $('#nav-user-name').textContent = user.displayName; }
+
+  $('#nav-login-button').addEventListener('click', function () { openAuthDialog('login'); });
+  $('#nav-signup-button').addEventListener('click', function () { openAuthDialog('signup'); });
+  $('#logout-button').addEventListener('click', function () {
+    localStorage.removeItem(USER_KEY); // next page load starts a fresh guest session
+    window.location.href = 'index.html';
+  });
 
   const toggle = $('#nav-toggle');
   const nav = $('#main-nav');
-  if (toggle && nav) {
-    toggle.addEventListener('click', function () {
-      const open = nav.classList.toggle('open');
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-  }
+  toggle.addEventListener('click', function () {
+    const open = nav.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
 }
 
-/* ---------- Login / register page ---------- */
-function initLoginPage() {
-  const existing = getCurrentUser();
-  if (existing) {
-    window.location.href = homePageFor(existing);
-    return;
+/**
+ * Use before a members-only action. Returns true for members.
+ * For guests it opens the sign-up dialog with a short reason and returns false.
+ */
+function requireMember(reason) {
+  if (isMember(getCurrentUser())) { return true; }
+  openAuthDialog('signup', reason);
+  return false;
+}
+
+/* ---------- Login / sign-up dialog (built by JavaScript so every page shares it) ---------- */
+
+function buildAuthDialog() {
+  if ($('#auth-dialog')) { return; }
+
+  const dialog = document.createElement('dialog');
+  dialog.id = 'auth-dialog';
+  dialog.setAttribute('aria-labelledby', 'auth-dialog-title');
+  dialog.innerHTML =
+    '<div class="dialog-body">' +
+      '<div class="section-head">' +
+        '<h2 id="auth-dialog-title">Welcome to StudyQuiz</h2>' +
+        '<button type="button" id="auth-close" class="btn btn-ghost btn-sm" aria-label="Close">&times;</button>' +
+      '</div>' +
+      '<p id="auth-reason" class="muted"></p>' +
+      '<div class="tabs" role="tablist" aria-label="Account options">' +
+        '<button type="button" id="auth-tab-login" class="tab active" role="tab" aria-selected="true">Login</button>' +
+        '<button type="button" id="auth-tab-signup" class="tab" role="tab" aria-selected="false">Sign Up</button>' +
+      '</div>' +
+      '<div id="auth-message" class="banner hidden" role="alert"></div>' +
+
+      '<form id="auth-login-form">' +
+        '<div class="form-group"><label for="auth-login-username">Username</label>' +
+          '<input type="text" id="auth-login-username" required autocomplete="username"></div>' +
+        '<div class="form-group"><label for="auth-login-password">Password</label>' +
+          '<input type="password" id="auth-login-password" required autocomplete="current-password"></div>' +
+        '<button type="submit" id="auth-login-button" class="btn btn-primary btn-block">Login</button>' +
+      '</form>' +
+
+      '<form id="auth-signup-form" class="hidden">' +
+        '<div class="form-group"><label for="auth-signup-display">Display name</label>' +
+          '<input type="text" id="auth-signup-display" required maxlength="30">' +
+          '<span class="hint">Shown on the leaderboard</span></div>' +
+        '<div class="form-group"><label for="auth-signup-username">Username</label>' +
+          '<input type="text" id="auth-signup-username" required autocomplete="username">' +
+          '<span class="hint">3-20 letters or digits</span></div>' +
+        '<div class="form-row">' +
+          '<div class="form-group"><label for="auth-signup-password">Password</label>' +
+            '<input type="password" id="auth-signup-password" required autocomplete="new-password">' +
+            '<span class="hint">At least 6 characters</span></div>' +
+          '<div class="form-group"><label for="auth-signup-confirm">Confirm password</label>' +
+            '<input type="password" id="auth-signup-confirm" required autocomplete="new-password"></div>' +
+        '</div>' +
+        '<button type="submit" id="auth-signup-button" class="btn btn-primary btn-block">Create account</button>' +
+        '<p class="hint" style="margin-top:0.8rem">Your guest history will be kept when you sign up.</p>' +
+      '</form>' +
+    '</div>';
+  document.body.appendChild(dialog);
+
+  $('#auth-close').addEventListener('click', function () { dialog.close(); });
+  $('#auth-tab-login').addEventListener('click', function () { showAuthTab('login'); });
+  $('#auth-tab-signup').addEventListener('click', function () { showAuthTab('signup'); });
+
+  /** The id of the current guest, so the backend can attach the guest's history to the account. */
+  function currentGuestId() {
+    const user = getCurrentUser();
+    return user && !isMember(user) ? user.userId : '';
   }
 
-  const loginForm = $('#login-form');
-  const registerForm = $('#register-form');
-  const tabLogin = $('#tab-login');
-  const tabRegister = $('#tab-register');
-  const message = $('#auth-message');
-
-  if (window.MOCK_MODE) { $('#mock-hint').classList.remove('hidden'); }
-
-  function showTab(which) {
-    const isLogin = which === 'login';
-    loginForm.classList.toggle('hidden', !isLogin);
-    registerForm.classList.toggle('hidden', isLogin);
-    tabLogin.classList.toggle('active', isLogin);
-    tabRegister.classList.toggle('active', !isLogin);
-    tabLogin.setAttribute('aria-selected', isLogin ? 'true' : 'false');
-    tabRegister.setAttribute('aria-selected', isLogin ? 'false' : 'true');
-    hideBanner(message);
-  }
-
-  tabLogin.addEventListener('click', function () { showTab('login'); });
-  tabRegister.addEventListener('click', function () { showTab('register'); });
-
-  loginForm.addEventListener('submit', async function (event) {
-    event.preventDefault();
-    hideBanner(message);
-    const button = $('#login-button');
-    setBusy(button, true, 'Logging in...');
+  async function finishAuth(button, busyText, action) {
+    hideBanner($('#auth-message'));
+    setBusy(button, true, busyText);
     try {
-      const user = await api.login($('#login-username').value.trim(), $('#login-password').value);
+      const user = await action();
       saveCurrentUser(user);
-      window.location.href = homePageFor(user);
+      dialog.close();
+      showToast('Welcome, ' + user.displayName + '!', 'success');
+      window.location.reload();
     } catch (error) {
-      showBanner(message, error.message, 'error');
+      showBanner($('#auth-message'), error.message, 'error');
       setBusy(button, false);
     }
+  }
+
+  $('#auth-login-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    finishAuth($('#auth-login-button'), 'Logging in...', function () {
+      return api.login({
+        username: $('#auth-login-username').value.trim(),
+        password: $('#auth-login-password').value,
+        guestId: currentGuestId()
+      });
+    });
   });
 
-  registerForm.addEventListener('submit', async function (event) {
+  $('#auth-signup-form').addEventListener('submit', function (event) {
     event.preventDefault();
-    hideBanner(message);
-    // Small convenience check only; the backend validates everything again.
-    if ($('#register-password').value !== $('#register-confirm').value) {
-      showBanner(message, 'The two passwords do not match.', 'error');
+    // Convenience check only; the backend validates everything again.
+    if ($('#auth-signup-password').value !== $('#auth-signup-confirm').value) {
+      showBanner($('#auth-message'), 'The two passwords do not match.', 'error');
       return;
     }
-    const button = $('#register-button');
-    setBusy(button, true, 'Creating account...');
-    try {
-      const user = await api.register({
-        fullName: $('#register-fullname').value.trim(),
-        username: $('#register-username').value.trim(),
-        className: $('#register-class').value.trim(),
-        password: $('#register-password').value
+    finishAuth($('#auth-signup-button'), 'Creating account...', function () {
+      return api.register({
+        displayName: $('#auth-signup-display').value.trim(),
+        username: $('#auth-signup-username').value.trim(),
+        password: $('#auth-signup-password').value,
+        guestId: currentGuestId()
       });
-      saveCurrentUser(user);
-      window.location.href = homePageFor(user);
-    } catch (error) {
-      showBanner(message, error.message, 'error');
-      setBusy(button, false);
-    }
+    });
   });
 }
 
-if (document.getElementById('login-form')) {
-  document.addEventListener('DOMContentLoaded', initLoginPage);
+function showAuthTab(which) {
+  const isLogin = which === 'login';
+  $('#auth-login-form').classList.toggle('hidden', !isLogin);
+  $('#auth-signup-form').classList.toggle('hidden', isLogin);
+  $('#auth-tab-login').classList.toggle('active', isLogin);
+  $('#auth-tab-signup').classList.toggle('active', !isLogin);
+  $('#auth-tab-login').setAttribute('aria-selected', isLogin ? 'true' : 'false');
+  $('#auth-tab-signup').setAttribute('aria-selected', isLogin ? 'false' : 'true');
+  hideBanner($('#auth-message'));
+}
+
+/** Open the dialog on the 'login' or 'signup' tab, with an optional reason line. */
+function openAuthDialog(tab, reason) {
+  buildAuthDialog();
+  $('#auth-reason').textContent = reason || 'Log in or sign up to save your progress and join the leaderboard.';
+  showAuthTab(tab || 'login');
+  $('#auth-dialog').showModal();
 }

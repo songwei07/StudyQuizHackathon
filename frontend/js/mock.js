@@ -2,8 +2,11 @@
    mock.js - DEV ONLY demo data so the website can be viewed
    before the Java backend exists.
 
-   Turn on  : open  login.html?mock=1   (remembered for the browser tab)
-   Turn off : open  login.html?mock=0
+   Turn on  : open  index.html?mock=1   (remembered for this browser tab)
+   Turn off : open  index.html?mock=0
+   Reset    : open  index.html?mock=1&reset=1   (clears the demo history)
+   Demo tip : type the topic  fail  with the AI source to see the AI-unavailable fallback.
+
    AT INTEGRATION TIME: delete this file and its <script> tags.
 
    The scoring below exists ONLY to make the demo feel real.
@@ -11,120 +14,400 @@
    ========================================================== */
 
 (function () {
+  const STATE_KEY = 'studyquiz_mock_state';
   const params = new URLSearchParams(window.location.search);
+
   if (params.get('mock') === '1') { sessionStorage.setItem('studyquiz_mock', '1'); }
   if (params.get('mock') === '0') { sessionStorage.removeItem('studyquiz_mock'); }
   window.MOCK_MODE = sessionStorage.getItem('studyquiz_mock') === '1';
   if (!window.MOCK_MODE) { return; }
 
-  // ----- fake data (lives only in memory, resets on refresh) -----
-  let questions = [
-    { id: 'Q001', type: 'MCQ', subject: 'Java', topic: 'Arrays', difficulty: 'EASY', text: 'Which index is the first element of a Java array?', options: ['0', '1', '-1', '2'], correctAnswer: 'A' },
-    { id: 'Q002', type: 'MCQ', subject: 'Java', topic: 'Arrays', difficulty: 'MEDIUM', text: 'How do you get the number of elements an array can hold?', options: ['array.size()', 'array.length', 'array.count', 'length(array)'], correctAnswer: 'B' },
-    { id: 'Q003', type: 'TF', subject: 'Java', topic: 'Loops', difficulty: 'EASY', text: 'A while loop can run zero times.', options: [], correctAnswer: 'TRUE' },
-    { id: 'Q004', type: 'MCQ', subject: 'Java', topic: 'Loops', difficulty: 'MEDIUM', text: 'Which loop always runs its body at least once?', options: ['for', 'while', 'do-while', 'for-each'], correctAnswer: 'C' },
-    { id: 'Q005', type: 'TF', subject: 'Mathematics', topic: 'Algebra', difficulty: 'EASY', text: 'The equation 2x + 4 = 10 has the solution x = 3.', options: [], correctAnswer: 'TRUE' },
-    { id: 'Q006', type: 'MCQ', subject: 'Mathematics', topic: 'Algebra', difficulty: 'HARD', text: 'What are the roots of x^2 - 5x + 6 = 0?', options: ['1 and 6', '2 and 3', '-2 and -3', '5 and 1'], correctAnswer: 'B' }
-  ];
-  let attempts = [
-    { attemptId: 'A001', studentName: 'Songwei', subject: 'Java', topic: 'Arrays', total: 10, correct: 7, scorePercent: 70, passed: true, timestamp: '2026-11-20 14:30' },
-    { attemptId: 'A002', studentName: 'Aisyah', subject: 'Java', topic: 'Loops', total: 8, correct: 3, scorePercent: 37.5, passed: false, timestamp: '2026-11-21 09:15' },
-    { attemptId: 'A003', studentName: 'Songwei', subject: 'Mathematics', topic: 'Algebra', total: 5, correct: 4, scorePercent: 80, passed: true, timestamp: '2026-11-22 20:05' }
-  ];
-  let lastQuizQuestions = [];
-  let nextQuestionNumber = 7;
-
-  // Remove the correct answer before sending a question to a student (the real backend does this too).
-  function hideAnswer(q) {
-    return { id: q.id, type: q.type, subject: q.subject, topic: q.topic, difficulty: q.difficulty, text: q.text, options: q.options };
+  if (params.get('reset') === '1') {
+    try { localStorage.removeItem(STATE_KEY); localStorage.removeItem('studyquiz_user'); } catch (error) { /* ignore */ }
   }
 
-  function handle(method, fullPath, body) {
-    const parts = fullPath.split('?');
-    const path = parts[0];
-    const query = new URLSearchParams(parts[1] || '');
+  /* ---------- small helpers ---------- */
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function dateString(offsetDays) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function nowStamp() {
+    const d = new Date();
+    return dateString(0) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = list[i]; list[i] = list[j]; list[j] = temp;
+    }
+    return list;
+  }
+  function fail(message, code) {
+    const error = new Error(message);
+    if (code) { error.code = code; }
+    throw error;
+  }
+
+  /* ---------- demo question pool ---------- */
+  // MCQ: options = choices, answer = letter. FIB: answers = accepted answers.
+  // ORDER: options = items listed in the CORRECT order (the "backend" shuffles them).
+  const POOL = [
+    { id: 'D1', type: 'MCQ', topic: 'Java OOP', difficulty: 'EASY', text: 'Which keyword creates a new object in Java?',
+      options: ['new', 'create', 'make', 'object'], answer: 'A',
+      explanation: 'The new keyword allocates memory for the object and calls its constructor. Java has no create, make or object keyword for this.' },
+    { id: 'D2', type: 'MCQ', topic: 'Java OOP', difficulty: 'MEDIUM', text: 'Which concept lets a subclass provide its own version of a method inherited from its parent?',
+      options: ['Method overriding', 'Method overloading', 'Encapsulation', 'Type casting'], answer: 'A',
+      explanation: 'Overriding replaces the parent version in the subclass. Overloading is several methods with the same name but different parameters in one class.' },
+    { id: 'D3', type: 'FIB', topic: 'Java OOP', difficulty: 'EASY', text: 'A class that cannot be instantiated and may contain abstract methods is called an ______ class.',
+      answers: ['abstract'], explanation: 'An abstract class is declared with the abstract keyword. Subclasses must implement its abstract methods.' },
+    { id: 'D4', type: 'ORDER', topic: 'Java OOP', difficulty: 'MEDIUM', text: 'Put these steps for creating and using an object in the correct order.',
+      options: ['Declare the class', 'Write a constructor', 'Create an object with new', 'Call a method on the object'],
+      explanation: 'A class must exist first, then a constructor defines how objects start, then new builds an object, and only then can you call its methods.' },
+    { id: 'D5', type: 'MCQ', topic: 'Java OOP', difficulty: 'HARD', text: 'What does polymorphism allow?',
+      options: ['One interface with many forms of behaviour', 'Hiding fields with private', 'Copying code between classes', 'Running code without compiling'], answer: 'A',
+      explanation: 'Polymorphism lets code call the same method on different objects and get behaviour specific to each class. Hiding fields is encapsulation.' },
+    { id: 'D6', type: 'FIB', topic: 'Java OOP', difficulty: 'MEDIUM', text: 'The keyword used to inherit from another class in Java is ______.',
+      answers: ['extends'], explanation: 'class Dog extends Animal makes Dog a subclass of Animal. implements is used for interfaces.' },
+    { id: 'B1', type: 'MCQ', topic: 'Database Management', difficulty: 'MEDIUM', text: 'Which SQL command retrieves data from a table?',
+      options: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], answer: 'A',
+      explanation: 'SELECT reads rows. INSERT adds rows, UPDATE changes rows and DELETE removes rows.' },
+    { id: 'B2', type: 'FIB', topic: 'Database Management', difficulty: 'EASY', text: 'A ______ key uniquely identifies each row in a table.',
+      answers: ['primary'], explanation: 'The primary key must be unique and not null for every row.' },
+    { id: 'B3', type: 'ORDER', topic: 'Database Management', difficulty: 'MEDIUM', text: 'Arrange the parts of a basic SQL query in the order they must be written.',
+      options: ['SELECT', 'FROM', 'WHERE', 'ORDER BY'],
+      explanation: 'SQL requires SELECT first, then FROM, then the optional WHERE filter, and finally ORDER BY for sorting.' },
+    { id: 'B4', type: 'MCQ', topic: 'Database Management', difficulty: 'HARD', text: 'Which normal form removes partial dependencies on a composite key?',
+      options: ['First normal form', 'Second normal form', 'Third normal form', 'Boyce-Codd normal form'], answer: 'B',
+      explanation: 'Second normal form requires every non-key column to depend on the whole key. Third normal form removes transitive dependencies.' }
+  ];
+
+  /* ---------- persistent demo state (history survives page changes) ---------- */
+  function seedAttempts() {
+    return [
+      { timestamp: dateString(-3) + ' 18:20:00', topic: 'Java OOP', difficulty: 'EASY', mode: 'UNTIMED', correct: 7, total: 10, secondsTaken: 420, pointsEarned: 0, member: false },
+      { timestamp: dateString(-2) + ' 20:05:00', topic: 'Database Management', difficulty: 'MEDIUM', mode: 'TIMED', correct: 5, total: 10, secondsTaken: 540, pointsEarned: 0, member: false },
+      { timestamp: dateString(-1) + ' 19:40:00', topic: 'Java OOP', difficulty: 'MEDIUM', mode: 'UNTIMED', correct: 6, total: 8, secondsTaken: 380, pointsEarned: 0, member: false }
+    ];
+  }
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STATE_KEY));
+      if (saved && saved.attempts && saved.bank) { return saved; }
+    } catch (error) { /* ignore */ }
+    return { attempts: seedAttempts(), bank: [] };
+  }
+  const state = loadState();
+  function saveState() {
+    try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch (error) { /* ignore */ }
+  }
+
+  const sessions = {}; // active quizzes live only in memory
+
+  function allQuestions() { return POOL.concat(state.bank); }
+  function topicMatches(q, topic) {
+    const t = topic.toLowerCase();
+    const qt = q.topic.toLowerCase();
+    return t.indexOf(qt) !== -1 || qt.indexOf(t) !== -1 ||
+      t.split(/\s+/).some(function (word) { return word.length > 3 && qt.indexOf(word) !== -1; });
+  }
+
+  /* ---------- statistics ---------- */
+  function sum(list, field) { return list.reduce(function (total, item) { return total + item[field]; }, 0); }
+  function percent(correct, total) { return total ? (correct * 100) / total : 0; }
+
+  function topicStats() {
+    const map = {};
+    state.attempts.forEach(function (a) {
+      map[a.topic] = map[a.topic] || { correct: 0, total: 0 };
+      map[a.topic].correct += a.correct;
+      map[a.topic].total += a.total;
+    });
+    return Object.keys(map).map(function (topic) {
+      return { topic: topic, accuracy: percent(map[topic].correct, map[topic].total) };
+    });
+  }
+
+  function memberPoints() {
+    return sum(state.attempts.filter(function (a) { return a.member; }), 'pointsEarned');
+  }
+  function memberQuizzes() {
+    return state.attempts.filter(function (a) { return a.member; }).length;
+  }
+
+  function todaysAttempts() {
+    const today = dateString(0);
+    return state.attempts.filter(function (a) { return a.timestamp.indexOf(today) === 0; });
+  }
+
+  /* ---------- request router ---------- */
+  function handle(method, path, body) {
     const user = getCurrentUser();
+    const member = !!user && user.role !== 'GUEST';
     const key = method + ' ' + path;
 
     switch (key) {
+      case 'POST /api/guest/start':
+        return { userId: 'G' + Math.floor(Math.random() * 900 + 100), role: 'GUEST', displayName: 'Guest' };
+
       case 'POST /api/auth/login': {
-        if (!body.username || !body.password) { throw new Error('Please enter your username and password.'); }
-        const isTeacher = body.username.toLowerCase().indexOf('teacher') === 0;
-        return { userId: isTeacher ? 'U900' : 'U001', role: isTeacher ? 'TEACHER' : 'STUDENT', fullName: isTeacher ? 'Demo Teacher' : 'Songwei (demo)' };
+        if (!body.username || !body.password) { fail('Please enter your username and password.'); }
+        const name = body.username.charAt(0).toUpperCase() + body.username.slice(1);
+        return { userId: 'U001', role: 'MEMBER', displayName: name };
       }
-      case 'POST /api/auth/register':
-        return { userId: 'U001', role: 'STUDENT', fullName: body.fullName || 'New Student' };
+      case 'POST /api/auth/register': {
+        if (!/^[A-Za-z0-9]{3,20}$/.test(body.username || '')) { fail('Username must be 3-20 letters or digits.'); }
+        if ((body.password || '').length < 6) { fail('Password must be at least 6 characters.'); }
+        if (!(body.displayName || '').trim()) { fail('Please enter a display name.'); }
+        return { userId: 'U001', role: 'MEMBER', displayName: body.displayName.trim() };
+      }
 
-      case 'GET /api/quiz/subjects': {
-        const result = [];
-        questions.forEach(function (q) {
-          let entry = result.filter(function (s) { return s.name === q.subject; })[0];
-          if (!entry) { entry = { name: q.subject, topics: [] }; result.push(entry); }
-          if (entry.topics.indexOf(q.topic) === -1) { entry.topics.push(q.topic); }
+      case 'GET /api/dashboard': {
+        const today = todaysAttempts();
+        const stats = {
+          quizzesTaken: state.attempts.length,
+          questionsAnswered: sum(state.attempts, 'total'),
+          accuracy: percent(sum(state.attempts, 'correct'), sum(state.attempts, 'total')),
+          studySeconds: sum(state.attempts, 'secondsTaken')
+        };
+        const recent = state.attempts.slice(-5).reverse().map(function (a) {
+          return { topic: a.topic, difficulty: a.difficulty, correct: a.correct, total: a.total, timestamp: a.timestamp };
         });
-        return { subjects: result };
+        const weakest = topicStats().sort(function (a, b) { return a.accuracy - b.accuracy; }).slice(0, 3);
+        const recommendations = weakest.map(function (t) {
+          return { topic: t.topic, difficulty: t.accuracy < 60 ? 'EASY' : 'MEDIUM', reason: 'Your accuracy here is ' + Math.round(t.accuracy) + '%. A little more practice will help.' };
+        });
+        ['Cybersecurity Fundamentals', 'Trigonometric Identities', 'Java Object-Oriented Programming'].forEach(function (topic) {
+          const already = recommendations.some(function (r) { return r.topic === topic; });
+          if (recommendations.length < 3 && !already) {
+            recommendations.push({ topic: topic, difficulty: 'MEDIUM', reason: 'Popular with students this week.' });
+          }
+        });
+        const dailyGoals = [
+          { label: 'Complete 1 quiz', current: Math.min(today.length, 1), target: 1 },
+          { label: 'Answer 20 questions', current: Math.min(sum(today, 'total'), 20), target: 20 },
+          { label: 'Study for 30 minutes', current: Math.min(Math.round(sum(today, 'secondsTaken') / 60), 30), target: 30 }
+        ];
+        dailyGoals.forEach(function (g) { g.done = g.current >= g.target; });
+        return { stats: stats, recent: recent, recommendations: recommendations, dailyGoals: dailyGoals };
       }
+
+      case 'GET /api/questions/topics': {
+        const counts = {};
+        allQuestions().forEach(function (q) { counts[q.topic] = (counts[q.topic] || 0) + 1; });
+        return { topics: Object.keys(counts).map(function (name) { return { name: name, count: counts[name] }; }) };
+      }
+
       case 'POST /api/quiz/start': {
-        const pool = questions.filter(function (q) {
-          return q.subject === body.subject && (!body.topic || q.topic === body.topic);
-        });
-        if (pool.length === 0) { throw new Error('No questions available for that choice.'); }
-        lastQuizQuestions = pool.slice(0, body.count);
-        return { questions: lastQuizQuestions.map(hideAnswer) };
-      }
-      case 'POST /api/quiz/submit': {
-        const review = lastQuizQuestions.map(function (q) {
-          const given = body.answers.filter(function (a) { return a.questionId === q.id; })[0];
-          const yourAnswer = given ? given.answer : '';
-          return { questionId: q.id, type: q.type, text: q.text, options: q.options, yourAnswer: yourAnswer, correctAnswer: q.correctAnswer, isCorrect: yourAnswer === q.correctAnswer };
-        });
-        const correct = review.filter(function (r) { return r.isCorrect; }).length;
-        const scorePercent = review.length ? (correct * 100) / review.length : 0;
-        attempts.push({ attemptId: 'A00' + (attempts.length + 1), studentName: user ? user.fullName : 'Student', subject: body.subject, topic: body.topic || 'Mixed', total: review.length, correct: correct, scorePercent: scorePercent, passed: scorePercent >= 50, timestamp: '2026-11-24 20:00' });
-        return { attemptId: 'A00' + attempts.length, total: review.length, correct: correct, scorePercent: scorePercent, passed: scorePercent >= 50, review: review };
-      }
-      case 'GET /api/quiz/history':
-        return { attempts: attempts };
-      case 'GET /api/quiz/summary':
-        if (user && user.role === 'TEACHER') {
-          return { totalStudents: 2, totalAttempts: attempts.length, classAverage: 62.5, weakTopics: [{ subject: 'Java', topic: 'Loops', scorePercent: 37.5 }] };
+        const topic = String(body.topic || '').trim();
+        if (!topic) { fail('Please enter a topic.'); }
+        if (body.source === 'AI' && /fail/i.test(topic)) {
+          fail('The AI service is not available right now (this is the demo of the fallback message).', 'AI_UNAVAILABLE');
         }
-        return { attemptsTaken: 2, averageScore: 75, bestScore: 80, weakTopics: [{ subject: 'Java', topic: 'Arrays', scorePercent: 70 }] };
+        const count = Number(body.count);
+        if (!(count >= 5 && count <= 20)) { fail('Choose between 5 and 20 questions.'); }
 
-      case 'GET /api/questions': {
-        const subject = query.get('subject').toLowerCase();
-        const topic = query.get('topic').toLowerCase();
-        return { questions: questions.filter(function (q) {
-          return q.subject.toLowerCase().indexOf(subject) !== -1 && q.topic.toLowerCase().indexOf(topic) !== -1;
-        }) };
-      }
-      case 'POST /api/questions': {
-        if (!body.text) { throw new Error('Question text cannot be empty.'); }
-        body.id = 'Q00' + nextQuestionNumber++;
-        questions.push(body);
-        return body;
-      }
-      case 'PUT /api/questions': {
-        questions = questions.map(function (q) { return q.id === query.get('id') ? Object.assign({ id: q.id }, body) : q; });
-        return { ok: true };
-      }
-      case 'DELETE /api/questions': {
-        questions = questions.filter(function (q) { return q.id !== query.get('id'); });
-        return { ok: true };
+        let pool = allQuestions();
+        const matches = pool.filter(function (q) { return topicMatches(q, topic); });
+        if (body.source === 'BANK') {
+          if (matches.length === 0) { fail('No saved questions match that topic. Try AI generation or import a question file.'); }
+          pool = matches;
+        } else if (matches.length > 0) {
+          pool = matches; // demo "AI" reuses the closest demo questions
+        }
+        // Prefer the requested difficulty, but never return fewer questions than asked for.
+        let chosen = shuffle(pool.slice());
+        if (body.difficulty && body.difficulty !== 'ANY') {
+          chosen.sort(function (a, b) {
+            return (a.difficulty === body.difficulty ? 0 : 1) - (b.difficulty === body.difficulty ? 0 : 1);
+          });
+        }
+        if (body.source !== 'BANK' && chosen.length < count) {
+          // A real AI invents as many questions as requested; the demo tops up from its other questions.
+          const others = shuffle(allQuestions().filter(function (q) { return chosen.indexOf(q) === -1; }));
+          chosen = chosen.concat(others);
+        }
+        chosen = chosen.slice(0, count);
+
+        const sessionId = 'S' + Date.now();
+        sessions[sessionId] = { questions: chosen, answered: {}, correct: 0, points: 0, start: Date.now(), topic: topic, difficulty: body.difficulty, timed: !!body.timed, source: body.source };
+
+        return {
+          sessionId: sessionId, topic: topic, difficulty: body.difficulty, timed: !!body.timed,
+          timeLimitSeconds: body.timed ? chosen.length * 60 : 0,
+          questions: chosen.map(function (q) {
+            let options = [];
+            if (q.type === 'MCQ') {
+              options = q.options.map(function (text, i) { return { id: 'ABCDE'.charAt(i), text: text }; });
+            } else if (q.type === 'ORDER') {
+              options = q.options.map(function (text, i) { return { id: String(i + 1), text: text }; });
+              let tries = 0;
+              do { shuffle(options); tries++; } while (tries < 10 && options.every(function (o, i) { return o.id === String(i + 1); }));
+            }
+            const instructions = q.type === 'FIB' ? 'Type the missing word, phrase or value.'
+              : (q.type === 'ORDER' ? 'Drag the items (or use the arrow buttons) into the correct order.' : 'Choose the one correct answer.');
+            return { id: q.id, type: q.type, text: q.text, instructions: instructions, difficulty: q.difficulty, topic: q.topic, options: options };
+          })
+        };
       }
 
-      case 'POST /api/ai/explain':
-        return { available: true, reply: '(Demo reply) The correct answer works because of how Java handles this concept. Re-read your lecture notes on this topic and try a similar question again.' };
-      case 'POST /api/ai/study-plan':
-        return { available: true, reply: '(Demo study plan)\n1. Review Java arrays: indexes start at 0.\n2. Practise 5 loop questions daily.\n3. Retake the Arrays quiz on Friday.' };
+      case 'POST /api/quiz/answer': {
+        const s = sessions[body.sessionId];
+        if (!s) { fail('This quiz session has expired. Please start a new quiz.'); }
+        const q = s.questions.filter(function (item) { return item.id === body.questionId; })[0];
+        if (!q) { fail('That question is not part of this quiz.'); }
+        if (s.answered[q.id]) { fail('This question was already answered.'); }
 
-      case 'GET /api/report/student':
-        return { fileName: 'student_report_demo.txt', content: 'STUDENT REPORT (demo)\nAttempts: 2\nAverage score: 75%\nWeak topics: Java / Arrays\n' };
-      case 'GET /api/report/class':
-        return { fileName: 'class_report_demo.txt', content: 'CLASS REPORT (demo)\nStudents: 2\nAttempts: ' + attempts.length + '\nClass average: 62.5%\n' };
+        let correct = false;
+        let correctAnswer = '';
+        let correctOptionId = null;
+        const given = String(body.answer || '').trim();
+
+        if (q.type === 'MCQ') {
+          correct = given === q.answer;
+          correctOptionId = q.answer;
+          correctAnswer = q.answer + '. ' + q.options['ABCDE'.indexOf(q.answer)];
+        } else if (q.type === 'FIB') {
+          correct = q.answers.some(function (a) { return a.toLowerCase() === given.toLowerCase(); });
+          correctAnswer = q.answers.join(' / ');
+        } else {
+          const expected = q.options.map(function (t, i) { return String(i + 1); }).join(',');
+          correct = given === expected;
+          correctAnswer = q.options.map(function (t, i) { return (i + 1) + '. ' + t; }).join('  →  ');
+        }
+
+        const perLevel = { EASY: 10, MEDIUM: 15, HARD: 20 };
+        const pointsEarned = correct && member ? perLevel[q.difficulty] : 0;
+        s.answered[q.id] = true;
+        if (correct) { s.correct++; }
+        s.points += pointsEarned;
+        return { correct: correct, correctAnswer: correctAnswer, correctOptionId: correctOptionId, explanation: q.explanation, pointsEarned: pointsEarned };
+      }
+
+      case 'POST /api/quiz/finish': {
+        const s = sessions[body.sessionId];
+        if (!s) { fail('This quiz session has expired. Please start a new quiz.'); }
+        const total = s.questions.length;
+        const secondsTaken = Math.max(1, Math.round((Date.now() - s.start) / 1000));
+        const bonus = member ? 5 : 0;
+        const pointsEarned = s.points + bonus;
+        state.attempts.push({
+          timestamp: nowStamp(), topic: s.topic, difficulty: s.difficulty === 'ANY' ? 'MIXED' : s.difficulty,
+          mode: s.timed ? 'TIMED' : 'UNTIMED', correct: s.correct, total: total,
+          secondsTaken: secondsTaken, pointsEarned: pointsEarned, member: member
+        });
+        saveState();
+        delete sessions[body.sessionId];
+        return {
+          topic: s.topic, difficulty: s.difficulty, total: total, correct: s.correct,
+          accuracy: percent(s.correct, total), secondsTaken: secondsTaken, pointsEarned: pointsEarned,
+          countsForLeaderboard: member,
+          message: member ? 'Nice work! Your points were added to the leaderboard.' : 'Sign up to earn points and appear on the leaderboard.'
+        };
+      }
+
+      case 'GET /api/progress': {
+        const attempts = state.attempts;
+        const stats = topicStats();
+        const totalQuestions = sum(attempts, 'total');
+        const totalCorrect = sum(attempts, 'correct');
+        const studySeconds = sum(attempts, 'secondsTaken');
+        const dailyActivity = [];
+        for (let offset = -6; offset <= 0; offset++) {
+          const day = dateString(offset);
+          const dayAttempts = attempts.filter(function (a) { return a.timestamp.indexOf(day) === 0; });
+          dailyActivity.push({ date: day, questions: sum(dayAttempts, 'total') });
+        }
+        return {
+          totals: {
+            quizzes: attempts.length, questionsAnswered: totalQuestions, correct: totalCorrect,
+            incorrect: totalQuestions - totalCorrect, accuracy: percent(totalCorrect, totalQuestions),
+            avgSecondsPerQuestion: totalQuestions ? studySeconds / totalQuestions : 0, studySeconds: studySeconds
+          },
+          strongestTopics: stats.slice().sort(function (a, b) { return b.accuracy - a.accuracy; }).slice(0, 3),
+          weakestTopics: stats.slice().sort(function (a, b) { return a.accuracy - b.accuracy; }).slice(0, 3),
+          dailyActivity: dailyActivity,
+          history: attempts.slice().reverse().map(function (a) {
+            return { timestamp: a.timestamp, topic: a.topic, difficulty: a.difficulty, mode: a.mode, correct: a.correct, total: a.total,
+              accuracy: percent(a.correct, a.total), secondsTaken: a.secondsTaken, pointsEarned: a.pointsEarned };
+          })
+        };
+      }
+
+      case 'GET /api/leaderboard': {
+        const rows = [
+          { displayName: 'Aisyah', points: 540, quizzes: 12 },
+          { displayName: 'Wei Jie', points: 480, quizzes: 10 },
+          { displayName: 'Priya', points: 455, quizzes: 9 },
+          { displayName: 'Hakim', points: 300, quizzes: 7 },
+          { displayName: 'Mei Ling', points: 210, quizzes: 5 }
+        ];
+        if (member) { rows.push({ displayName: user.displayName, points: memberPoints(), quizzes: memberQuizzes(), you: true }); }
+        rows.sort(function (a, b) { return b.points - a.points || b.quizzes - a.quizzes; });
+        let you = null;
+        const entries = rows.map(function (row, i) {
+          if (row.you) { you = { rank: i + 1, points: row.points, quizzes: row.quizzes }; }
+          return { rank: i + 1, displayName: row.displayName, points: row.points, quizzes: row.quizzes };
+        });
+        return { entries: entries, you: you };
+      }
+
+      case 'POST /api/questions/import': {
+        let parsed;
+        try { parsed = JSON.parse(body.content); } catch (error) { fail('That file is not valid JSON.'); }
+        const items = parsed && parsed.questions;
+        if (!Array.isArray(items)) { fail('The file must contain a "questions" list.'); }
+        let imported = 0;
+        let skipped = 0;
+        const messages = [];
+        items.forEach(function (item, index) {
+          const result = convertImported(item, index);
+          if (typeof result === 'string') { skipped++; messages.push(result); } else { state.bank.push(result); imported++; }
+        });
+        saveState();
+        return { imported: imported, skipped: skipped, messages: messages };
+      }
+
+      case 'GET /api/report/progress': {
+        const attempts = state.attempts;
+        const lines = ['STUDYQUIZ PROGRESS REPORT (demo)', 'Generated: ' + nowStamp(), '',
+          'Quizzes taken: ' + attempts.length, 'Questions answered: ' + sum(attempts, 'total'),
+          'Accuracy: ' + Math.round(percent(sum(attempts, 'correct'), sum(attempts, 'total'))) + '%', '', 'History:'];
+        attempts.forEach(function (a) { lines.push('  ' + a.timestamp + '  ' + a.topic + '  ' + a.correct + '/' + a.total); });
+        return { fileName: 'progress_report_demo.txt', content: lines.join('\n') + '\n' };
+      }
+
       default:
-        throw new Error('Demo mode: no fake data for ' + key);
+        fail('Demo mode: no fake data for ' + key);
     }
+  }
+
+  /** Turn one imported JSON item into a question, or return a text message saying why it was skipped. */
+  function convertImported(item, index) {
+    const label = 'Question ' + (index + 1) + ': ';
+    const type = String(item.type || '').toUpperCase();
+    if (['MCQ', 'FIB', 'ORDER'].indexOf(type) === -1) { return label + 'type must be MCQ, FIB or ORDER.'; }
+    if (!item.text || !item.topic) { return label + 'text and topic are required.'; }
+    const q = {
+      id: 'I' + Date.now() + '_' + index, type: type, topic: String(item.topic), difficulty: String(item.difficulty || 'MEDIUM').toUpperCase(),
+      text: String(item.text), explanation: String(item.explanation || '')
+    };
+    const options = String(item.options || '').split('|').filter(Boolean);
+    if (type === 'MCQ') {
+      if (options.length < 2 || options.length > 5) { return label + 'multiple choice needs 2 to 5 options.'; }
+      if ('ABCDE'.indexOf(String(item.answer || '')) === -1 || 'ABCDE'.indexOf(item.answer) >= options.length) { return label + 'answer must be a valid option letter.'; }
+      q.options = options;
+      q.answer = item.answer;
+    } else if (type === 'FIB') {
+      const answers = String(item.answer || '').split('|').filter(Boolean);
+      if (answers.length === 0) { return label + 'fill-in-the-blank needs an answer.'; }
+      q.answers = answers;
+    } else {
+      if (options.length < 2) { return label + 'ordering needs at least 2 items.'; }
+      q.options = options;
+    }
+    return q;
   }
 
   // Pretend the network takes a moment, so loading states can be seen.

@@ -9,41 +9,74 @@
 <body>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="student.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
       <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle navigation">&#9776;</button>
       <nav id="main-nav" class="main-nav" aria-label="Main navigation">
-        <a href="student.html" class="nav-link">Dashboard</a>
-        <a href="quiz.html" class="nav-link active" aria-current="page">Quiz</a>
-        <span class="nav-user"><span id="nav-user-name"></span> <span id="nav-user-role" class="badge"></span></span>
-        <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
+        <a href="index.html" class="nav-link">Home</a>
+        <a href="study-quiz.html" class="nav-link">Study Quiz</a>
+        <a href="materials.html" class="nav-link">Study Materials</a>
+        <a href="progress.html" class="nav-link">Progress</a>
+        <a href="leaderboard.html" class="nav-link">Leaderboard</a>
+        <div id="nav-auth" class="nav-auth">
+          <button type="button" id="nav-login-button" class="btn btn-secondary btn-sm">Login</button>
+          <button type="button" id="nav-signup-button" class="btn btn-primary btn-sm">Sign Up</button>
+        </div>
+        <div id="nav-user" class="nav-user hidden">
+          <span id="nav-user-name"></span> <span class="badge">Member</span>
+          <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
+        </div>
       </nav>
     </div>
   </header>
 
   <main class="container">
     <div id="quiz-error" class="banner error hidden" role="alert"></div>
-    <div id="quiz-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading your questions...</div>
+
+    <!-- Shown when the AI service cannot be used; the rest of the app keeps working -->
+    <section id="ai-fallback" class="card quiz-card hidden" aria-labelledby="fallback-title">
+      <h1 id="fallback-title">AI is not available right now</h1>
+      <p id="fallback-message" class="muted"></p>
+      <p>You can still practise: saved and imported questions work without AI.</p>
+      <div class="row-actions">
+        <button type="button" id="fallback-bank-button" class="btn btn-primary">Practise with saved questions</button>
+        <a href="study-quiz.html" class="btn btn-secondary">Change topic</a>
+      </div>
+    </section>
+
+    <div id="quiz-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Preparing your quiz... AI questions can take a few seconds.</div>
 
     <section id="quiz-card" class="card quiz-card hidden" aria-labelledby="quiz-title">
-      <h1 id="quiz-title">Quiz</h1>
-      <div id="quiz-meta" class="quiz-meta"></div>
+      <div class="quiz-top">
+        <div>
+          <h1 id="quiz-title">Quiz</h1>
+          <div id="quiz-meta" class="quiz-meta"></div>
+        </div>
+        <div id="timer-chip" class="timer-chip hidden" role="timer" aria-live="off">
+          <span>Time left</span> <strong id="timer-display">0:00</strong>
+        </div>
+      </div>
 
       <div class="progress-text">
         <span id="quiz-progress-text">Question 1 of 1</span>
-        <span id="quiz-answered-text">0 answered</span>
+        <span id="quiz-score-text">0 correct</span>
       </div>
       <progress id="quiz-progress-bar" value="0" max="1" aria-label="Quiz progress"></progress>
 
       <form id="question-form" novalidate>
-        <fieldset style="border:none;padding:0;margin:0">
-          <legend id="question-text" class="question-text"></legend>
-          <div id="options-list" class="options-list" role="radiogroup" aria-labelledby="question-text"></div>
-        </fieldset>
+        <div id="question-badges" class="quiz-meta" style="margin-top:1.1rem"></div>
+        <h2 id="question-text" class="question-text"></h2>
+        <p id="question-instructions" class="question-instructions"></p>
+
+        <!-- The answer controls for the current question type are built here by quiz.js -->
+        <div id="answer-area"></div>
+
+        <!-- Instant feedback after "Check answer" -->
+        <div id="feedback-panel" class="feedback-panel hidden" aria-live="polite"></div>
 
         <div class="quiz-nav">
-          <button type="button" id="prev-button" class="btn btn-secondary">&larr; Previous</button>
-          <button type="button" id="next-button" class="btn btn-primary">Next &rarr;</button>
-          <button type="submit" id="submit-button" class="btn btn-primary hidden">Submit quiz</button>
+          <a href="study-quiz.html" id="quit-link" class="btn btn-ghost">Quit</a>
+          <button type="submit" id="check-button" class="btn btn-primary">Check answer</button>
+          <button type="button" id="next-button" class="btn btn-primary hidden">Next question</button>
         </div>
       </form>
     </section>
@@ -57,8 +90,8 @@
 
   <script src="js/mock.js"></script>
   <script src="js/ui.js"></script>
-  <script src="js/auth.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/quiz.js"></script>
 </body>
 </html>

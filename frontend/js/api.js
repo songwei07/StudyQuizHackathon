@@ -1,37 +1,68 @@
 /* ==========================================================
    api.js - the ONLY file that talks to the Java backend.
-   Every function below sends one HTTP request to a Java
-   HttpServer endpoint and returns the parsed JSON.
+   Every function sends one HTTP request to a Java HttpServer
+   endpoint and returns the parsed JSON.
 
-   Logged-in requests send the header  X-User-Id  so the Java
-   backend knows who is asking and can check their role.
+   Every request sends the header  X-User-Id  (the guest or
+   member id) so the backend knows who is asking.
 
-   Endpoint contract (the Java handlers must match this):
-     POST   /api/auth/register       {fullName, username, className, password} -> {userId, role, fullName}
-     POST   /api/auth/login          {username, password}                     -> {userId, role, fullName}
-     GET    /api/quiz/subjects                                                -> {subjects:[{name, topics:[...]}]}
-     POST   /api/quiz/start          {subject, topic, count}                  -> {questions:[{id, type, subject, topic, difficulty, text, options:[]}]}
-     POST   /api/quiz/submit         {subject, topic, answers:[{questionId, answer}]}
-                                       -> {attemptId, total, correct, scorePercent, passed,
-                                           review:[{questionId, type, text, options, yourAnswer, correctAnswer, isCorrect}]}
-     GET    /api/quiz/history                                                 -> {attempts:[{attemptId, studentName, subject, topic, total, correct, scorePercent, passed, timestamp}]}
-     GET    /api/quiz/summary        student -> {attemptsTaken, averageScore, bestScore, weakTopics:[{subject, topic, scorePercent}]}
-                                     teacher -> {totalStudents, totalAttempts, classAverage, weakTopics:[...]}
-     GET    /api/questions?subject=&topic=   (teacher)                        -> {questions:[{id, type, subject, topic, difficulty, text, options, correctAnswer}]}
-     POST   /api/questions           (teacher) {type, subject, topic, difficulty, text, options, correctAnswer}
-     PUT    /api/questions?id=Q001   (teacher) same body as POST
-     DELETE /api/questions?id=Q001   (teacher)
-     POST   /api/ai/explain          {questionId, yourAnswer}                 -> {available, reply}
-     POST   /api/ai/study-plan       {}                                       -> {available, reply}
-     GET    /api/report/student                                               -> {fileName, content}
-     GET    /api/report/class        (teacher)                                -> {fileName, content}
+   ENDPOINT CONTRACT (the Java handlers must match this)
+   ------------------------------------------------------
+   POST /api/guest/start
+        {} -> {userId, role:"GUEST", displayName}
+   POST /api/auth/register
+        {username, displayName, password, guestId} -> {userId, role:"MEMBER", displayName}
+   POST /api/auth/login
+        {username, password, guestId}              -> {userId, role, displayName}
+        (guestId is optional: the guest's earlier history is attached to the account)
+   GET  /api/dashboard
+        -> {stats:{quizzesTaken, questionsAnswered, accuracy, studySeconds},
+            recent:[{topic, difficulty, correct, total, timestamp}],
+            recommendations:[{topic, difficulty, reason}],
+            dailyGoals:[{label, current, target, done}]}      (dailyGoals is optional)
+   GET  /api/questions/topics
+        -> {topics:[{name, count}]}               (topics available in the saved question bank)
+   POST /api/quiz/start
+        {source:"AI"|"BANK", topic, difficulty:"EASY"|"MEDIUM"|"HARD"|"ANY", count, timed}
+        -> {sessionId, topic, difficulty, timed,
+            timeLimitSeconds (whole quiz; 0 when untimed; the browser only DISPLAYS the countdown,
+                              Java measures the real time),
+            questions:[{id, type:"MCQ"|"FIB"|"ORDER", text, instructions, difficulty, topic,
+                        options:[{id, text}]}]}
+           MCQ options have ids "A".."E". ORDER options are already shuffled and have ids "1".."n"
+           (their original position). FIB has no options.
+        Errors: {error, code:"AI_UNAVAILABLE"} when the AI service cannot be used.
+   POST /api/quiz/answer
+        {sessionId, questionId, answer}
+           answer = option id for MCQ, typed text for FIB, ids in the student's order joined
+           by commas for ORDER (for example "1,3,2")
+        -> {correct, correctAnswer, correctOptionId, explanation, pointsEarned}
+           (correctAnswer is readable text; correctOptionId only for MCQ)
+   POST /api/quiz/finish
+        {sessionId}
+        -> {topic, difficulty, total, correct, accuracy, secondsTaken, pointsEarned,
+            countsForLeaderboard, message}
+   GET  /api/progress
+        -> {totals:{quizzes, questionsAnswered, correct, incorrect, accuracy,
+                    avgSecondsPerQuestion, studySeconds},
+            strongestTopics:[{topic, accuracy}], weakestTopics:[{topic, accuracy}],
+            dailyActivity:[{date, questions}],
+            history (NEWEST FIRST):[{timestamp, topic, difficulty, mode, correct, total, accuracy,
+                      secondsTaken, pointsEarned}]}
+   GET  /api/leaderboard
+        -> {entries:[{rank, displayName, points, quizzes}], you:{rank, points, quizzes} | null}
+   POST /api/questions/import
+        {fileName, content}  (content = the text of the JSON file)
+        -> {imported, skipped, messages:[...]}
+   GET  /api/report/progress
+        -> {fileName, content}
 
-   Errors: the backend answers with a non-200 status and {"error": "message"}.
+   Errors: a non-200 status with {"error": "message", "code": "OPTIONAL_CODE"}.
    ========================================================== */
 
 const API_BASE = ''; // same origin as the page (the Java server serves both)
 
-/** Send one request and return parsed JSON, or throw an Error with a readable message. */
+/** Send one request and return parsed JSON, or throw an Error (with .code when the backend gives one). */
 async function apiRequest(method, path, body) {
   // Demo mode (see mock.js) answers locally instead of calling the backend.
   if (window.MOCK_MODE) {
@@ -59,47 +90,32 @@ async function apiRequest(method, path, body) {
     try { data = JSON.parse(text); } catch (parseError) { data = null; }
   }
   if (!response.ok) {
-    throw new Error((data && data.error) || 'Request failed (status ' + response.status + ').');
+    const error = new Error((data && data.error) || 'Request failed (status ' + response.status + ').');
+    error.code = data && data.code;
+    throw error;
   }
   return data;
 }
 
 /** One small function per backend feature, so pages never build URLs themselves. */
 const api = {
-  login: function (username, password) {
-    return apiRequest('POST', '/api/auth/login', { username: username, password: password });
-  },
-  register: function (details) {
-    return apiRequest('POST', '/api/auth/register', details);
-  },
+  guestStart: function () { return apiRequest('POST', '/api/guest/start', {}); },
+  register: function (details) { return apiRequest('POST', '/api/auth/register', details); },
+  login: function (details) { return apiRequest('POST', '/api/auth/login', details); },
 
-  subjects: function () { return apiRequest('GET', '/api/quiz/subjects'); },
-  startQuiz: function (subject, topic, count) {
-    return apiRequest('POST', '/api/quiz/start', { subject: subject, topic: topic, count: count });
-  },
-  submitQuiz: function (subject, topic, answers) {
-    return apiRequest('POST', '/api/quiz/submit', { subject: subject, topic: topic, answers: answers });
-  },
-  history: function () { return apiRequest('GET', '/api/quiz/history'); },
-  summary: function () { return apiRequest('GET', '/api/quiz/summary'); },
+  dashboard: function () { return apiRequest('GET', '/api/dashboard'); },
+  topics: function () { return apiRequest('GET', '/api/questions/topics'); },
 
-  listQuestions: function (subject, topic) {
-    const query = '?subject=' + encodeURIComponent(subject || '') + '&topic=' + encodeURIComponent(topic || '');
-    return apiRequest('GET', '/api/questions' + query);
+  startQuiz: function (config) { return apiRequest('POST', '/api/quiz/start', config); },
+  answer: function (sessionId, questionId, answer) {
+    return apiRequest('POST', '/api/quiz/answer', { sessionId: sessionId, questionId: questionId, answer: answer });
   },
-  addQuestion: function (question) { return apiRequest('POST', '/api/questions', question); },
-  updateQuestion: function (id, question) {
-    return apiRequest('PUT', '/api/questions?id=' + encodeURIComponent(id), question);
-  },
-  deleteQuestion: function (id) {
-    return apiRequest('DELETE', '/api/questions?id=' + encodeURIComponent(id));
-  },
+  finishQuiz: function (sessionId) { return apiRequest('POST', '/api/quiz/finish', { sessionId: sessionId }); },
 
-  explain: function (questionId, yourAnswer) {
-    return apiRequest('POST', '/api/ai/explain', { questionId: questionId, yourAnswer: yourAnswer });
+  progress: function () { return apiRequest('GET', '/api/progress'); },
+  leaderboard: function () { return apiRequest('GET', '/api/leaderboard'); },
+  importQuestions: function (fileName, content) {
+    return apiRequest('POST', '/api/questions/import', { fileName: fileName, content: content });
   },
-  studyPlan: function () { return apiRequest('POST', '/api/ai/study-plan', {}); },
-
-  studentReport: function () { return apiRequest('GET', '/api/report/student'); },
-  classReport: function () { return apiRequest('GET', '/api/report/class'); }
+  progressReport: function () { return apiRequest('GET', '/api/report/progress'); }
 };

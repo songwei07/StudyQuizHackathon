@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyQuiz - Study Quiz</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
+      <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle navigation">&#9776;</button>
+      <nav id="main-nav" class="main-nav" aria-label="Main navigation">
+        <a href="index.html" class="nav-link">Home</a>
+        <a href="study-quiz.html" class="nav-link">Study Quiz</a>
+        <a href="materials.html" class="nav-link">Study Materials</a>
+        <a href="progress.html" class="nav-link">Progress</a>
+        <a href="leaderboard.html" class="nav-link">Leaderboard</a>
+        <div id="nav-auth" class="nav-auth">
+          <button type="button" id="nav-login-button" class="btn btn-secondary btn-sm">Login</button>
+          <button type="button" id="nav-signup-button" class="btn btn-primary btn-sm">Sign Up</button>
+        </div>
+        <div id="nav-user" class="nav-user hidden">
+          <span id="nav-user-name"></span> <span class="badge">Member</span>
+          <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-heading">
+      <h1>Study Quiz</h1>
+      <p>Generate a quiz on any topic, or practise from saved and imported questions.</p>
+    </div>
+
+    <div id="mock-hint" class="banner info hidden">Demo mode: choose the AI source and type the topic <strong>fail</strong> to see what happens when the AI service is unavailable.</div>
+    <div id="setup-error" class="banner error hidden" role="alert"></div>
+
+    <div class="setup-grid">
+      <!-- Mode B: topic-based quiz -->
+      <section class="card" aria-labelledby="topic-title">
+        <h2 id="topic-title">Start a quiz</h2>
+
+        <form id="topic-form">
+          <div class="form-group">
+            <label for="quiz-topic">Topic</label>
+            <input type="text" id="quiz-topic" name="topic" maxlength="80" required placeholder="e.g. Java Object-Oriented Programming">
+          </div>
+
+          <div class="chip-row" id="suggestion-chips" aria-label="Suggested topics">
+            <button type="button" class="chip" data-topic="Java Object-Oriented Programming">Java OOP</button>
+            <button type="button" class="chip" data-topic="Trigonometric Identities">Trigonometric Identities</button>
+            <button type="button" class="chip" data-topic="Database Management Systems">Database Management</button>
+            <button type="button" class="chip" data-topic="Cybersecurity Fundamentals">Cybersecurity</button>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="quiz-source">Question source</label>
+              <select id="quiz-source" name="source">
+                <option value="AI">Generate with AI</option>
+                <option value="BANK">Saved and imported questions</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="quiz-difficulty">Difficulty</label>
+              <select id="quiz-difficulty" name="difficulty">
+                <option value="ANY">Any difficulty</option>
+                <option value="EASY">Easy</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HARD">Hard</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="quiz-count">Number of questions</label>
+            <input type="number" id="quiz-count" name="count" min="5" max="20" value="10" required>
+            <span class="hint">Between 5 and 20</span>
+          </div>
+
+          <div class="form-group">
+            <label class="check-row" for="quiz-timed">
+              <input type="checkbox" id="quiz-timed" name="timed">
+              Timed quiz (60 seconds per question)
+            </label>
+          </div>
+
+          <button type="submit" id="start-button" class="btn btn-primary btn-block">Start quiz</button>
+        </form>
+      </section>
+
+      <!-- Question bank and import -->
+      <section class="card" aria-labelledby="bank-title">
+        <h2 id="bank-title">Saved questions</h2>
+        <p class="muted">Topics already available without AI. Pick one to practise it.</p>
+        <div id="bank-topics" class="chip-row" aria-live="polite"></div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:1.25rem 0">
+
+        <h3 id="import-title">Import a question file</h3>
+        <p class="muted">Use a ready-made JSON file of questions, answers and explanations.</p>
+
+        <details class="sample">
+          <summary>Show the file format</summary>
+          <pre>{"questions":[
+ {"type":"MCQ","topic":"Java OOP","difficulty":"EASY",
+  "text":"What is encapsulation?",
+  "options":"Hiding data|Copying code|Compiling|Looping",
+  "answer":"A","explanation":"..."},
+ {"type":"FIB","topic":"Java OOP","difficulty":"EASY",
+  "text":"A ___ class cannot be instantiated.",
+  "answer":"abstract|Abstract","explanation":"..."},
+ {"type":"ORDER","topic":"SQL","difficulty":"MEDIUM",
+  "text":"Order the clauses.",
+  "options":"SELECT|FROM|WHERE","explanation":"..."}
+]}</pre>
+        </details>
+
+        <div class="form-group">
+          <label for="import-file">JSON file</label>
+          <input type="file" id="import-file" accept=".json,application/json">
+        </div>
+        <button type="button" id="import-button" class="btn btn-secondary">Import questions</button>
+        <div id="import-result" class="banner hidden" role="status" style="margin-top:1rem"></div>
+        <ul id="import-messages" class="import-messages hidden"></ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">StudyQuiz &middot; WIX1002 FOP Hackathon &middot; Supporting UN SDG 4: Quality Education</div>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/mock.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/study-quiz.js"></script>
+</body>
+</html>

@@ -79,11 +79,27 @@ function formatPercent(value) {
   return isNaN(number) ? '-' : number.toFixed(1).replace(/\.0$/, '') + '%';
 }
 
-/** Return an HTML badge for pass/fail. */
-function passBadge(passed) {
-  return passed
-    ? '<span class="badge badge-success">Passed</span>'
-    : '<span class="badge badge-danger">Not passed</span>';
+/** Format seconds as a clock, e.g. 75 -> 1:15. */
+function formatClock(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return minutes + ':' + (rest < 10 ? '0' : '') + rest;
+}
+
+/** Format seconds as a friendly study time, e.g. 5400 -> 1 h 30 min. */
+function formatStudyTime(totalSeconds) {
+  const minutes = Math.round((Number(totalSeconds) || 0) / 60);
+  if (minutes < 60) { return minutes + ' min'; }
+  return Math.floor(minutes / 60) + ' h ' + (minutes % 60) + ' min';
+}
+
+/** Return an HTML badge for a difficulty level (EASY, MEDIUM, HARD). */
+function difficultyBadge(difficulty) {
+  const level = String(difficulty || '').toUpperCase();
+  const css = level === 'HARD' ? 'badge-danger' : (level === 'MEDIUM' ? 'badge-warning' : 'badge-success');
+  const label = level.charAt(0) + level.slice(1).toLowerCase();
+  return '<span class="badge ' + css + '">' + escapeHtml(label || '-') + '</span>';
 }
 
 /** Fill a <select> with options. items = array of {value, label}. */
@@ -111,13 +127,10 @@ function offerDownload(linkElement, fileName, text) {
   linkElement.classList.remove('hidden');
 }
 
-/** Show an AI reply (or its fallback message) inside an output box. */
-function showAiReply(box, data) {
-  const available = data && data.available !== false;
-  box.className = 'output-box ai-box' + (available ? '' : ' unavailable');
-  box.innerHTML = '<span class="ai-label">' + (available ? 'AI answer' : 'AI unavailable') + '</span><br>';
-  box.appendChild(document.createTextNode(data && data.reply ? data.reply : 'No reply received.'));
-  box.classList.remove('hidden');
+/** Remember a quiz choice and open the quiz page, which asks the backend for the questions. */
+function launchQuiz(config) {
+  sessionStorage.setItem('studyquiz_quiz_config', JSON.stringify(config));
+  window.location.href = 'quiz.html';
 }
 
 /** Show a small "demo data" badge when the page runs without the Java backend. */
