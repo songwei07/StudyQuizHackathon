@@ -200,8 +200,9 @@
       }
 
       case 'POST /api/quiz/start': {
-        const topic = String(body.topic || '').trim();
+        const topic = String(body.topic || '').trim() || (body.source === 'MATERIAL' ? 'My study material' : '');
         if (!topic) { fail('Please enter a topic.'); }
+        if (body.source === 'MATERIAL' && !body.materialId) { fail('Upload a study file first.'); }
         if (body.source === 'AI' && /fail/i.test(topic)) {
           fail('The AI service is not available right now (this is the demo of the fallback message).', 'AI_UNAVAILABLE');
         }
@@ -211,7 +212,7 @@
         let pool = allQuestions();
         const matches = pool.filter(function (q) { return topicMatches(q, topic); });
         if (body.source === 'BANK') {
-          if (matches.length === 0) { fail('No saved questions match that topic. Try AI generation or import a question file.'); }
+          if (matches.length === 0) { fail('No saved questions match that topic. Try AI generation or upload your study materials.'); }
           pool = matches;
         } else if (matches.length > 0) {
           pool = matches; // demo "AI" reuses the closest demo questions
@@ -353,21 +354,42 @@
         return { entries: entries, you: you };
       }
 
-      case 'POST /api/questions/import': {
-        let parsed;
-        try { parsed = JSON.parse(body.content); } catch (error) { fail('That file is not valid JSON.'); }
-        const items = parsed && parsed.questions;
-        if (!Array.isArray(items)) { fail('The file must contain a "questions" list.'); }
-        let imported = 0;
-        let skipped = 0;
-        const messages = [];
-        items.forEach(function (item, index) {
-          const result = convertImported(item, index);
-          if (typeof result === 'string') { skipped++; messages.push(result); } else { state.bank.push(result); imported++; }
-        });
+      case 'POST /api/materials/upload': {
+        // The real Java server extracts the text from the PDF/PPTX/TXT. The demo only reads TXT.
+        const name = body && body.name ? body.name : 'notes.txt';
+        const kindMatch = /\.(pdf|pptx|txt)$/i.exec(name);
+        if (!kindMatch) { fail('Unsupported file type. Upload a PDF, PPTX or TXT file.'); }
+        if (body.size > 5 * 1024 * 1024) { fail('That file is larger than 5 MB.'); }
+        const kind = kindMatch[1].toUpperCase();
+        const material = {
+          materialId: 'M' + Date.now(), fileName: name, kind: kind, characters: Math.max(1200, Math.round(body.size / 2)),
+          uploadedAt: nowStamp(),
+          preview: 'Demo mode: the Java server will read the real text of this ' + kind + ' file and send it to the AI. Here is a sample of what it would show...',
+          suggestedTopic: name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 60)
+        };
+        state.materials = state.materials || [];
+        state.materials.unshift(material);
         saveState();
-        return { imported: imported, skipped: skipped, messages: messages };
+        return material;
       }
+
+      case 'POST /api/materials/videos': {
+        const m = (state.materials || []).filter(function (x) { return x.materialId === body.materialId; })[0];
+        if (!m) { fail('Material not found. Upload it again.'); }
+        const t = m.suggestedTopic;
+        const concepts = [
+          ['Core ideas of ' + t, 'A friendly overview before the details.', t + ' explained for beginners'],
+          ['Worked examples', 'Seeing problems solved step by step.', t + ' worked examples'],
+          ['Common mistakes', 'Avoid the traps most students fall into.', t + ' common mistakes'],
+          ['Exam revision', 'A quick recap close to the test.', t + ' revision summary']
+        ];
+        return { topic: t, suggestions: concepts.map(function (c) {
+          return { concept: c[0], why: c[1], query: c[2], searchUrl: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(c[2]) };
+        }) };
+      }
+
+      case 'GET /api/materials':
+        return { materials: state.materials || [] };
 
       case 'GET /api/report/progress': {
         const attempts = state.attempts;
@@ -381,33 +403,6 @@
       default:
         fail('Demo mode: no fake data for ' + key);
     }
-  }
-
-  /** Turn one imported JSON item into a question, or return a text message saying why it was skipped. */
-  function convertImported(item, index) {
-    const label = 'Question ' + (index + 1) + ': ';
-    const type = String(item.type || '').toUpperCase();
-    if (['MCQ', 'FIB', 'ORDER'].indexOf(type) === -1) { return label + 'type must be MCQ, FIB or ORDER.'; }
-    if (!item.text || !item.topic) { return label + 'text and topic are required.'; }
-    const q = {
-      id: 'I' + Date.now() + '_' + index, type: type, topic: String(item.topic), difficulty: String(item.difficulty || 'MEDIUM').toUpperCase(),
-      text: String(item.text), explanation: String(item.explanation || '')
-    };
-    const options = String(item.options || '').split('|').filter(Boolean);
-    if (type === 'MCQ') {
-      if (options.length < 2 || options.length > 5) { return label + 'multiple choice needs 2 to 5 options.'; }
-      if ('ABCDE'.indexOf(String(item.answer || '')) === -1 || 'ABCDE'.indexOf(item.answer) >= options.length) { return label + 'answer must be a valid option letter.'; }
-      q.options = options;
-      q.answer = item.answer;
-    } else if (type === 'FIB') {
-      const answers = String(item.answer || '').split('|').filter(Boolean);
-      if (answers.length === 0) { return label + 'fill-in-the-blank needs an answer.'; }
-      q.answers = answers;
-    } else {
-      if (options.length < 2) { return label + 'ordering needs at least 2 items.'; }
-      q.options = options;
-    }
-    return q;
   }
 
   // Pretend the network takes a moment, so loading states can be seen.

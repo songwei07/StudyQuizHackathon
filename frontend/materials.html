@@ -13,21 +13,87 @@
     <div class="page-heading">
       <div>
         <p class="eyebrow"><span class="eyebrow-dot"></span>Materials</p>
-        <h1>A home for what you&rsquo;re learning.</h1>
-        <p class="page-sub">Made for your pace. Built around your curiosity.</p>
+        <h1>Turn your notes into a quiz.</h1>
+        <p class="page-sub">Upload a PDF, PowerPoint or text file. The AI writes the questions and suggests videos to watch.</p>
       </div>
     </div>
 
-    <section class="panel empty-card" aria-labelledby="coming-title">
-      <span class="tile tint-lilac"><span class="icon" data-icon="layers"></span></span>
-      <p class="badge-line">STUDY MATERIALS &middot; COMING SOON</p>
-      <h2 id="coming-title">Your knowledge. All in one place.</h2>
-      <p class="copy">Something useful is on the way. Soon you&rsquo;ll be able to upload notes and study materials, get a short summary, and turn what you&rsquo;re learning into your next quiz.</p>
-      <div class="row-actions">
-        <a href="study-quiz.html" class="btn btn-primary">Explore practice quizzes<span class="icon arrow" data-icon="arrow"></span></a>
-        <a href="study-quiz.html#topic-form" class="btn btn-secondary">Import questions</a>
+    <div id="material-error" class="banner error hidden" role="alert"></div>
+
+    <div class="setup-grid">
+      <!-- 1. Upload -->
+      <section class="panel" aria-labelledby="upload-title">
+        <div class="panel-title">
+          <span class="tile tint-violet"><span class="icon" data-icon="upload"></span></span>
+          <div><h2 id="upload-title">Upload study material</h2><p>PDF, PPTX or TXT, up to 5 MB</p></div>
+        </div>
+
+        <label id="dropzone" class="dropzone" for="material-file">
+          <span class="icon" data-icon="upload"></span>
+          <strong>Drop your file here</strong>
+          <span>or click to choose one</span>
+          <input type="file" id="material-file" accept=".pdf,.pptx,.txt" class="visually-hidden">
+        </label>
+        <p class="fine-print">Text-based PDFs work best. Scanned pages (pictures of text) cannot be read.</p>
+
+        <div id="upload-loading" class="loading hidden"><div class="spinner" aria-hidden="true"></div> Reading your file...</div>
+
+        <!-- Shown after a successful upload -->
+        <div id="material-card" class="material-card hidden">
+          <p class="badge-line" id="material-kind"></p>
+          <h3 id="material-name"></h3>
+          <p class="setup-text" id="material-meta"></p>
+          <blockquote id="material-preview" class="material-preview"></blockquote>
+
+          <form id="material-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="material-difficulty">Difficulty</label>
+                <select id="material-difficulty">
+                  <option value="ANY">Any difficulty</option>
+                  <option value="EASY">Easy</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HARD">Hard</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="material-count">Number of questions</label>
+                <input type="number" id="material-count" min="5" max="20" value="10" required>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="check-row" for="material-timed">
+                <input type="checkbox" id="material-timed">
+                <span style="color:inherit;font-weight:500">Timed quiz <span>(60 seconds per question)</span></span>
+              </label>
+            </div>
+            <button type="submit" id="material-start" class="btn btn-primary btn-block btn-lg"><span class="icon" data-icon="spark"></span>Generate quiz from this file<span class="icon arrow" data-icon="arrow"></span></button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 2. Videos + earlier uploads -->
+      <div class="stack">
+        <section class="panel" aria-labelledby="video-title">
+          <div class="panel-title" style="margin-bottom:0">
+            <span class="tile tint-amber"><span class="icon" data-icon="play"></span></span>
+            <h2 id="video-title">Videos to watch</h2>
+          </div>
+          <p class="setup-text" id="video-intro">Upload a file and the AI will suggest what to watch, based on what is in it.</p>
+          <div id="video-loading" class="loading hidden"><div class="spinner" aria-hidden="true"></div> Finding videos...</div>
+          <ul id="video-list" class="video-list"></ul>
+          <p id="video-note" class="fine-print hidden" style="text-align:left">Each link opens a YouTube search for that idea, so you always see real, current videos.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="recent-title">
+          <div class="panel-title" style="margin-bottom:0">
+            <span class="tile tint-green"><span class="icon" data-icon="layers"></span></span>
+            <h2 id="recent-title">Your uploads</h2>
+          </div>
+          <ul id="material-list" class="material-list" aria-live="polite"></ul>
+        </section>
       </div>
-    </section>
+    </div>
   </main>
 
   <div id="site-footer"></div>

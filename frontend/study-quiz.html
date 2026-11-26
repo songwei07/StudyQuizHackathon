@@ -46,7 +46,7 @@
               <label for="quiz-source">Question source</label>
               <select id="quiz-source" name="source">
                 <option value="AI">Generate with AI</option>
-                <option value="BANK">Saved and imported questions</option>
+                <option value="BANK">Saved questions</option>
               </select>
             </div>
             <div class="form-group">
@@ -78,7 +78,7 @@
         </form>
       </section>
 
-      <!-- Saved questions and import -->
+      <!-- Saved questions and upload shortcut -->
       <section class="panel" aria-labelledby="bank-title">
         <div class="panel-title" style="margin-bottom:0">
           <span class="tile tint-green"><span class="icon" data-icon="book"></span></span>
@@ -89,32 +89,14 @@
 
         <hr class="divider">
 
-        <h3 id="import-title">Import a question file</h3>
-        <p class="setup-text">Bring your own ready-made JSON file of questions, answers and explanations.</p>
-
-        <details class="sample">
-          <summary>Show the file format</summary>
-          <pre>{"questions":[
- {"type":"MCQ","topic":"Java OOP","difficulty":"EASY",
-  "text":"What is encapsulation?",
-  "options":"Hiding data|Copying code|Compiling|Looping",
-  "answer":"A","explanation":"..."},
- {"type":"FIB","topic":"Java OOP","difficulty":"EASY",
-  "text":"A ___ class cannot be instantiated.",
-  "answer":"abstract|Abstract","explanation":"..."},
- {"type":"ORDER","topic":"SQL","difficulty":"MEDIUM",
-  "text":"Order the clauses.",
-  "options":"SELECT|FROM|WHERE","explanation":"..."}
-]}</pre>
-        </details>
-
-        <div class="form-group">
-          <label for="import-file">JSON file</label>
-          <input type="file" id="import-file" accept=".json,application/json">
+        <div class="upload-cta">
+          <span class="tile tint-lilac"><span class="icon" data-icon="upload"></span></span>
+          <div>
+            <h3>Quiz from your own notes</h3>
+            <p>Upload a PDF, PowerPoint or text file. The AI reads it and writes the questions for you.</p>
+          </div>
+          <a href="materials.html" class="btn btn-secondary">Upload a file<span class="icon arrow" data-icon="arrow"></span></a>
         </div>
-        <button type="button" id="import-button" class="btn btn-secondary"><span class="icon" data-icon="upload"></span>Import questions</button>
-        <div id="import-result" class="banner hidden" role="status" style="margin:16px 0 0"></div>
-        <ul id="import-messages" class="import-messages hidden"></ul>
       </section>
     </div>
   </main>

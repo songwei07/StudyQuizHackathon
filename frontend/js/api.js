@@ -22,8 +22,26 @@
             dailyGoals:[{label, current, target, done}]}      (dailyGoals is optional)
    GET  /api/questions/topics
         -> {topics:[{name, count}]}               (topics available in the saved question bank)
+   POST /api/materials/upload
+        RAW FILE BYTES as the request body (Content-Type: application/octet-stream),
+        header  X-File-Name  = the URI-encoded file name. Accepts .pdf  .pptx  .txt  (max 5 MB).
+        Java extracts the text (PPTX: unzip the slides and read the <a:t> text; PDF: inflate the
+        text streams; TXT: read as is), saves it, and replies
+        -> {materialId, fileName, kind:"PDF"|"PPTX"|"TXT", characters, preview (first ~300 chars),
+            suggestedTopic}
+        Errors: unsupported type, too large, or "no readable text" (for example a scanned PDF).
+   GET  /api/materials
+        -> {materials:[{materialId, fileName, kind, characters, uploadedAt}]}   (this user's uploads, newest first)
+   POST /api/materials/videos
+        {materialId}
+        -> {topic, suggestions:[{concept, why, query, searchUrl}]}   (4-6 items)
+        Java asks the AI for the key concepts of the material and a good YouTube search phrase for each,
+        then builds searchUrl = "https://www.youtube.com/results?search_query=" + URL-encoded query.
+        The AI is NOT asked for video ids or links (it cannot browse, so it would invent them).
    POST /api/quiz/start
-        {source:"AI"|"BANK", topic, difficulty:"EASY"|"MEDIUM"|"HARD"|"ANY", count, timed}
+        {source:"AI"|"BANK"|"MATERIAL", topic, materialId (only for MATERIAL),
+         difficulty:"EASY"|"MEDIUM"|"HARD"|"ANY", count, timed}
+        source MATERIAL: Java sends the saved material text to the AI and asks for questions about it.
         -> {sessionId, topic, difficulty, timed,
             timeLimitSeconds (whole quiz; 0 when untimed; the browser only DISPLAYS the countdown,
                               Java measures the real time),
@@ -51,9 +69,6 @@
                       secondsTaken, pointsEarned}]}
    GET  /api/leaderboard
         -> {entries:[{rank, displayName, points, quizzes}], you:{rank, points, quizzes} | null}
-   POST /api/questions/import
-        {fileName, content}  (content = the text of the JSON file)
-        -> {imported, skipped, messages:[...]}
    GET  /api/report/progress
         -> {fileName, content}
 
@@ -73,12 +88,19 @@ async function apiRequest(method, path, body) {
   const user = getCurrentUser();
   if (user) { headers['X-User-Id'] = user.userId; }
 
+  // A File is sent as raw bytes (study material upload); everything else is JSON.
+  const isFile = (typeof File !== 'undefined') && body instanceof File;
+  if (isFile) {
+    headers['Content-Type'] = 'application/octet-stream';
+    headers['X-File-Name'] = encodeURIComponent(body.name);
+  }
+
   let response;
   try {
     response = await fetch(API_BASE + path, {
       method: method,
       headers: headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : (isFile ? body : JSON.stringify(body))
     });
   } catch (networkError) {
     throw new Error('Cannot reach the server. Is the Java backend running?');
@@ -114,8 +136,8 @@ const api = {
 
   progress: function () { return apiRequest('GET', '/api/progress'); },
   leaderboard: function () { return apiRequest('GET', '/api/leaderboard'); },
-  importQuestions: function (fileName, content) {
-    return apiRequest('POST', '/api/questions/import', { fileName: fileName, content: content });
-  },
+  uploadMaterial: function (file) { return apiRequest('POST', '/api/materials/upload', file); },
+  videoSuggestions: function (materialId) { return apiRequest('POST', '/api/materials/videos', { materialId: materialId }); },
+  materials: function () { return apiRequest('GET', '/api/materials'); },
   progressReport: function () { return apiRequest('GET', '/api/report/progress'); }
 };
