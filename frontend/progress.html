@@ -3,76 +3,60 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StudyQuiz - Progress</title>
+  <title>StudyQuiz - My progress</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
-      <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle navigation">&#9776;</button>
-      <nav id="main-nav" class="main-nav" aria-label="Main navigation">
-        <a href="index.html" class="nav-link">Home</a>
-        <a href="study-quiz.html" class="nav-link">Study Quiz</a>
-        <a href="materials.html" class="nav-link">Study Materials</a>
-        <a href="progress.html" class="nav-link">Progress</a>
-        <a href="leaderboard.html" class="nav-link">Leaderboard</a>
-        <div id="nav-auth" class="nav-auth">
-          <button type="button" id="nav-login-button" class="btn btn-secondary btn-sm">Login</button>
-          <button type="button" id="nav-signup-button" class="btn btn-primary btn-sm">Sign Up</button>
-        </div>
-        <div id="nav-user" class="nav-user hidden">
-          <span id="nav-user-name"></span> <span class="badge">Member</span>
-          <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
-        </div>
-      </nav>
-    </div>
-  </header>
+  <div id="site-header"></div>
 
-  <main class="container">
+  <main class="site-main" id="main-content">
     <div class="page-heading">
-      <h1>Your progress</h1>
-      <p>Every number here is calculated by the Java backend from your quiz history.</p>
+      <div>
+        <p class="eyebrow"><span class="eyebrow-dot"></span>My progress</p>
+        <h1>Small steps. Real progress.</h1>
+        <p class="page-sub">Every number here is calculated by the Java backend from your quiz history.</p>
+      </div>
     </div>
 
     <div id="guest-note" class="banner info hidden" role="status">
       You are a guest, so this history belongs to this browser only.
-      <button type="button" id="guest-signup-button" class="btn btn-primary btn-sm" style="margin-left:0.5rem">Sign up to keep it</button>
+      <button type="button" id="guest-signup-button" class="text-link" style="min-height:0;margin-left:8px;font-weight:600">Sign up to keep it<span class="icon" data-icon="arrow"></span></button>
     </div>
     <div id="progress-error" class="banner error hidden" role="alert"></div>
     <div id="progress-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading your progress...</div>
 
     <!-- Totals -->
     <section class="stats-grid stats-grid-six" aria-label="Totals">
-      <div class="stat-card"><div class="stat-label">Quizzes attempted</div><div id="stat-quizzes" class="stat-value">-</div></div>
-      <div class="stat-card"><div class="stat-label">Questions answered</div><div id="stat-questions" class="stat-value">-</div></div>
-      <div class="stat-card"><div class="stat-label">Correct / incorrect</div><div id="stat-split" class="stat-value">-</div></div>
-      <div class="stat-card"><div class="stat-label">Accuracy</div><div id="stat-accuracy" class="stat-value">-</div></div>
-      <div class="stat-card"><div class="stat-label">Avg time per question</div><div id="stat-avg-time" class="stat-value">-</div></div>
-      <div class="stat-card"><div class="stat-label">Total study time</div><div id="stat-study-time" class="stat-value">-</div></div>
+      <div class="stat-card" style="animation-delay:60ms"><p class="stat-label">Quizzes attempted</p><p id="stat-quizzes" class="stat-value">-</p></div>
+      <div class="stat-card" style="animation-delay:110ms"><p class="stat-label">Questions answered</p><p id="stat-questions" class="stat-value">-</p></div>
+      <div class="stat-card" style="animation-delay:160ms"><p class="stat-label">Correct / incorrect</p><p id="stat-split" class="stat-value">-</p></div>
+      <div class="stat-card" style="animation-delay:210ms"><p class="stat-label">Accuracy</p><p id="stat-accuracy" class="stat-value">-</p></div>
+      <div class="stat-card" style="animation-delay:260ms"><p class="stat-label">Avg time per question</p><p id="stat-avg-time" class="stat-value">-</p></div>
+      <div class="stat-card" style="animation-delay:310ms"><p class="stat-label">Total study time</p><p id="stat-study-time" class="stat-value">-</p></div>
     </section>
 
-    <!-- Daily activity -->
-    <section class="card section" aria-labelledby="activity-title">
-      <h2 id="activity-title">Daily activity</h2>
-      <p class="muted">Questions answered in the last 7 days.</p>
-      <div id="activity-chart" class="bar-chart" role="img" aria-label="Bar chart of questions answered per day"></div>
-    </section>
-
-    <div class="grid-two section">
-      <section class="card" aria-labelledby="strongest-title">
-        <h2 id="strongest-title">Strongest topics</h2>
-        <div id="strongest-list" class="goal-list"></div>
+    <div class="progress-grid">
+      <!-- Daily activity -->
+      <section class="panel" aria-labelledby="activity-title">
+        <h2 id="activity-title">Your week in learning</h2>
+        <p class="sub">Questions answered over the last 7 days</p>
+        <div id="activity-chart" class="bar-chart" role="img" aria-label="Bar chart of questions answered per day"></div>
       </section>
-      <section class="card" aria-labelledby="weakest-title">
-        <h2 id="weakest-title">Weakest topics</h2>
-        <div id="weakest-list" class="goal-list"></div>
+
+      <!-- Strongest and weakest topics -->
+      <section class="panel" aria-labelledby="shine-title">
+        <h2 id="shine-title">Where you shine</h2>
+        <p class="sub">Your strengths and next challenges.</p>
+        <h3>Strongest topics</h3>
+        <div id="strongest-list" class="topic-bars"></div>
+        <h3>Needs practice</h3>
+        <div id="weakest-list" class="topic-bars"></div>
       </section>
     </div>
 
     <!-- Learning history -->
-    <section class="section" aria-labelledby="history-title">
-      <div class="section-head"><h2 id="history-title">Learning history</h2></div>
+    <section class="panel history-panel" aria-labelledby="history-title">
+      <h2 id="history-title">Your learning history</h2>
       <div class="table-wrapper">
         <table id="history-table">
           <thead>
@@ -87,25 +71,24 @@
     </section>
 
     <!-- Saved report -->
-    <section class="card section" aria-labelledby="report-title">
+    <section class="panel report-panel" aria-labelledby="report-title">
       <h2 id="report-title">Progress report</h2>
-      <p class="muted">The backend saves your report as a text file and shows it here.</p>
+      <p class="sub">The backend saves your report as a text file and shows it here.</p>
       <div class="row-actions">
-        <button type="button" id="report-button" class="btn btn-secondary">Generate report</button>
-        <a id="report-download" class="btn btn-primary hidden" href="#">Download report</a>
+        <button type="button" id="report-button" class="btn btn-secondary"><span class="icon" data-icon="chart"></span>Generate report</button>
+        <a id="report-download" class="btn btn-primary hidden" href="#"><span class="icon" data-icon="download"></span>Download report</a>
       </div>
       <pre id="report-output" class="output-box hidden"></pre>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">StudyQuiz &middot; WIX1002 FOP Hackathon &middot; Supporting UN SDG 4: Quality Education</div>
-  </footer>
-
+  <div id="site-footer"></div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="js/mock.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/layout.js"></script>
   <script src="js/api.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/progress.js"></script>

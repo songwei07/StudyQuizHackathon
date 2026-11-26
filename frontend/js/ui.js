@@ -94,6 +94,19 @@ function formatStudyTime(totalSeconds) {
   return Math.floor(minutes / 60) + ' h ' + (minutes % 60) + ' min';
 }
 
+/** Turn "2026-11-24 19:40:00" into a short date such as "Nov 24". Falls back to the original text. */
+function formatShortDate(timestamp) {
+  const date = new Date(String(timestamp || '').replace(' ', 'T'));
+  if (isNaN(date.getTime())) { return String(timestamp || ''); }
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** First letter of a name, upper case, for avatar circles. */
+function initialOf(name) {
+  const text = String(name || '').trim();
+  return text ? text.charAt(0).toUpperCase() : '?';
+}
+
 /** Return an HTML badge for a difficulty level (EASY, MEDIUM, HARD). */
 function difficultyBadge(difficulty) {
   const level = String(difficulty || '').toUpperCase();

@@ -50,18 +50,13 @@ async function initSession() {
 
 /** Fill the navbar, highlight the current page, wire the buttons and mobile menu. */
 function initNavbar(user) {
-  const page = window.location.pathname.split('/').pop() || 'index.html';
-  $all('.main-nav .nav-link').forEach(function (link) {
-    if (link.getAttribute('href') === page) {
-      link.classList.add('active');
-      link.setAttribute('aria-current', 'page');
-    }
-  });
-
   const member = isMember(user);
   $('#nav-auth').classList.toggle('hidden', member);
   $('#nav-user').classList.toggle('hidden', !member);
-  if (member) { $('#nav-user-name').textContent = user.displayName; }
+  if (member) {
+    $('#nav-user-name').textContent = user.displayName;
+    $('#nav-avatar').textContent = initialOf(user.displayName);
+  }
 
   $('#nav-login-button').addEventListener('click', function () { openAuthDialog('login'); });
   $('#nav-signup-button').addEventListener('click', function () { openAuthDialog('signup'); });
@@ -98,11 +93,11 @@ function buildAuthDialog() {
   dialog.setAttribute('aria-labelledby', 'auth-dialog-title');
   dialog.innerHTML =
     '<div class="dialog-body">' +
-      '<div class="section-head">' +
-        '<h2 id="auth-dialog-title">Welcome to StudyQuiz</h2>' +
-        '<button type="button" id="auth-close" class="btn btn-ghost btn-sm" aria-label="Close">&times;</button>' +
+      '<div class="dialog-head">' +
+        '<h2 id="auth-dialog-title">A little note from StudyQuiz</h2>' +
+        '<button type="button" id="auth-close" class="dialog-close" aria-label="Close">' + iconSvg('close').replace('<svg', '<svg class="icon"') + '</button>' +
       '</div>' +
-      '<p id="auth-reason" class="muted"></p>' +
+      '<p id="auth-reason" class="dialog-reason"></p>' +
       '<div class="tabs" role="tablist" aria-label="Account options">' +
         '<button type="button" id="auth-tab-login" class="tab active" role="tab" aria-selected="true">Login</button>' +
         '<button type="button" id="auth-tab-signup" class="tab" role="tab" aria-selected="false">Sign Up</button>' +

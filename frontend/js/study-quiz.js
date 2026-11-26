@@ -10,6 +10,13 @@
   if (window.MOCK_MODE) { $('#mock-hint').classList.remove('hidden'); }
   if (window.location.hash === '#topic-form') { $('#quiz-topic').focus(); }
 
+  // A topic typed on the Overview page arrives as ?topic=...
+  const presetTopic = new URLSearchParams(window.location.search).get('topic');
+  if (presetTopic) {
+    $('#quiz-topic').value = presetTopic.slice(0, 80);
+    $('#quiz-difficulty').focus();
+  }
+
   /** Fill the topic box from a suggestion chip. */
   $all('#suggestion-chips .chip').forEach(function (chip) {
     chip.addEventListener('click', function () {
@@ -25,11 +32,13 @@
       const data = await api.topics();
       const topics = data.topics || [];
       if (topics.length === 0) {
-        box.innerHTML = '<span class="muted">No saved questions yet. Import a file below.</span>';
+        box.innerHTML = '<span class="empty-note">No saved questions yet. Import a file below.</span>';
         return;
       }
       box.innerHTML = topics.map(function (t) {
-        return '<button type="button" class="chip" data-topic="' + escapeHtml(t.name) + '">' + escapeHtml(t.name) + ' (' + escapeHtml(t.count) + ')</button>';
+        return '<button type="button" class="chip chip-tile" data-topic="' + escapeHtml(t.name) + '">' +
+          '<span class="icon">' + iconSvg('book') + '</span><span class="name">' + escapeHtml(t.name) + '</span>' +
+          '<span class="count">' + escapeHtml(t.count) + '</span></button>';
       }).join('');
       $all('.chip', box).forEach(function (chip) {
         chip.addEventListener('click', function () {

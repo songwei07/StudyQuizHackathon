@@ -7,73 +7,55 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
-      <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle navigation">&#9776;</button>
-      <nav id="main-nav" class="main-nav" aria-label="Main navigation">
-        <a href="index.html" class="nav-link">Home</a>
-        <a href="study-quiz.html" class="nav-link">Study Quiz</a>
-        <a href="materials.html" class="nav-link">Study Materials</a>
-        <a href="progress.html" class="nav-link">Progress</a>
-        <a href="leaderboard.html" class="nav-link">Leaderboard</a>
-        <div id="nav-auth" class="nav-auth">
-          <button type="button" id="nav-login-button" class="btn btn-secondary btn-sm">Login</button>
-          <button type="button" id="nav-signup-button" class="btn btn-primary btn-sm">Sign Up</button>
-        </div>
-        <div id="nav-user" class="nav-user hidden">
-          <span id="nav-user-name"></span> <span class="badge">Member</span>
-          <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
-        </div>
-      </nav>
-    </div>
-  </header>
+  <div id="site-header"></div>
 
-  <main class="container">
-    <div id="result-error" class="banner error hidden" role="alert"></div>
-    <div id="timeout-banner" class="banner warning hidden" role="status">Time's up! Questions you had not answered were marked incorrect.</div>
-
-    <section id="result-card" class="card section hidden" aria-labelledby="result-title">
-      <h1 id="result-title">Quiz complete</h1>
-      <p id="result-topic" class="muted"></p>
-
-      <div class="score-panel">
-        <div id="score-circle" class="score-circle" role="img" aria-label="Score">
-          <span id="score-percent">0%</span>
-        </div>
-        <div>
-          <p id="score-detail" style="font-size:1.25rem;font-weight:700;margin-bottom:0.4rem"></p>
-          <p id="result-message" class="muted"></p>
-          <div class="row-actions" style="margin-top:1rem">
-            <a href="study-quiz.html" class="btn btn-primary">Take another quiz</a>
-            <a href="progress.html" class="btn btn-secondary">View progress</a>
-          </div>
-        </div>
+  <main class="site-main" id="main-content">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-dot"></span>Your study space</p>
+        <h1>Another little breakthrough.</h1>
+        <p class="page-sub">Made for your pace. Built around your curiosity.</p>
       </div>
+    </div>
+
+    <div id="result-error" class="banner error hidden" role="alert"></div>
+    <div id="timeout-banner" class="banner warning hidden" role="status">Time&rsquo;s up! Questions you had not answered were marked incorrect.</div>
+
+    <section id="result-card" class="panel result-card hidden" aria-labelledby="result-title">
+      <span class="trophy-tile"><span class="icon" data-icon="trophy"></span></span>
+      <h2 id="result-title">Look at you, learning things.</h2>
+      <p class="lead">You completed your <strong id="result-topic"></strong> quiz.<br>Every session is a step forward.</p>
+
+      <p class="big-score"><span id="score-percent">0</span><small>%</small></p>
+      <p id="score-detail" class="score-detail"></p>
+      <p id="result-message" class="score-detail" style="margin-top:4px"></p>
 
       <div class="result-stats">
-        <div class="stat-card"><div class="stat-label">Correct</div><div id="stat-correct" class="stat-value">-</div></div>
-        <div class="stat-card"><div class="stat-label">Time taken</div><div id="stat-time" class="stat-value">-</div></div>
-        <div class="stat-card"><div class="stat-label">Points earned</div><div id="stat-points" class="stat-value">-</div></div>
+        <div class="result-tile"><p id="stat-time" class="value">-</p><p class="label">Time spent</p></div>
+        <div class="result-tile"><p id="stat-points" class="value">-</p><p class="label">Points earned</p></div>
       </div>
-    </section>
 
-    <!-- Guests cannot appear on the leaderboard -->
-    <section id="guest-prompt" class="card hidden" aria-labelledby="guest-prompt-title">
-      <h2 id="guest-prompt-title">Want to earn leaderboard points?</h2>
-      <p class="muted">Guests can study freely, but only registered students collect points and appear on the leaderboard. Your guest history is kept when you sign up.</p>
-      <button type="button" id="guest-signup-button" class="btn btn-primary">Sign up free</button>
+      <div class="row-actions" style="justify-content:center">
+        <a href="study-quiz.html" class="btn btn-primary">Keep learning<span class="icon arrow" data-icon="arrow"></span></a>
+        <a href="progress.html" class="btn btn-secondary">View progress</a>
+      </div>
+
+      <!-- Guests cannot appear on the leaderboard -->
+      <div id="guest-prompt" class="guest-box hidden">
+        <h2 id="guest-prompt-title">Your progress deserves a home.</h2>
+        <p>You&rsquo;re learning as a guest, so your results stay in this browser and earn no leaderboard points. Your guest history is kept when you sign up.</p>
+        <button type="button" id="guest-signup-button" class="text-link">Sign up free<span class="icon" data-icon="arrow"></span></button>
+      </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">StudyQuiz &middot; WIX1002 FOP Hackathon &middot; Supporting UN SDG 4: Quality Education</div>
-  </footer>
-
+  <div id="site-footer"></div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="js/mock.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/layout.js"></script>
   <script src="js/api.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/results.js"></script>

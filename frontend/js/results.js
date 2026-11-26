@@ -14,12 +14,9 @@
   }
 
   $('#result-topic').textContent = result.topic;
-  $('#score-percent').textContent = formatPercent(result.accuracy);
-  $('#score-circle').style.setProperty('--score', result.accuracy);
-  $('#score-circle').setAttribute('aria-label', 'Score ' + formatPercent(result.accuracy));
+  $('#score-percent').textContent = Math.round(Number(result.accuracy) || 0);
   $('#score-detail').textContent = result.correct + ' out of ' + result.total + ' correct';
   $('#result-message').textContent = result.message || '';
-  $('#stat-correct').textContent = result.correct + '/' + result.total;
   $('#stat-time').textContent = formatClock(result.secondsTaken);
   $('#stat-points').textContent = result.countsForLeaderboard ? '+' + result.pointsEarned : '-';
 

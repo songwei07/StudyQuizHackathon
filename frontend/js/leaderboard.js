@@ -9,19 +9,20 @@
   const member = isMember(user);
 
   function renderYourRank(you) {
-    const card = $('#your-rank-card');
+    $('#your-rank-card').classList.remove('hidden');
     const text = $('#your-rank-text');
-    card.classList.remove('hidden');
 
     if (!member) {
-      text.textContent = 'You are studying as a guest. Guests cannot submit leaderboard scores, so sign up to earn points and appear here.';
+      text.textContent = 'Guest learner · Not ranked. Guests cannot submit leaderboard scores, so sign up to earn points and appear here.';
       $('#guest-signup-button').classList.remove('hidden');
       $('#guest-signup-button').addEventListener('click', function () {
         openAuthDialog('signup', 'Sign up to earn points and join the leaderboard.');
       });
     } else if (you) {
+      $('#your-rank-title').textContent = 'Your seat at the table.';
       text.textContent = 'You are ranked #' + you.rank + ' with ' + you.points + ' points from ' + you.quizzes + ' completed quizzes.';
     } else {
+      $('#your-rank-title').textContent = 'Your seat is waiting.';
       text.textContent = 'Complete a quiz to earn points and join the ranking.';
     }
   }
@@ -35,10 +36,12 @@
     body.innerHTML = entries.map(function (entry) {
       const isYou = you && entry.rank === you.rank;
       const rankClass = entry.rank <= 3 ? ' rank-' + entry.rank : '';
+      const rank = entry.rank < 10 ? '0' + entry.rank : String(entry.rank);
       return '<tr' + (isYou ? ' class="you-row"' : '') + '>' +
-        '<td class="rank-cell' + rankClass + '">#' + escapeHtml(entry.rank) + '</td>' +
-        '<td>' + escapeHtml(entry.displayName) + (isYou ? ' <span class="badge">You</span>' : '') + '</td>' +
-        '<td>' + escapeHtml(entry.points) + '</td>' +
+        '<td class="rank-cell' + rankClass + '">' + escapeHtml(rank) + '</td>' +
+        '<td><div class="lb-name"><span class="avatar">' + escapeHtml(initialOf(entry.displayName)) + '</span>' +
+          '<span>' + escapeHtml(entry.displayName) + (isYou ? ' <span class="badge">You</span>' : '') + '</span></div></td>' +
+        '<td class="pts">' + escapeHtml(entry.points) + '<small>pts</small></td>' +
         '<td>' + escapeHtml(entry.quizzes) + '</td></tr>';
     }).join('');
   }

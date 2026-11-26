@@ -54,10 +54,10 @@
     }
     // The backend already lists the newest attempt first.
     body.innerHTML = history.map(function (h) {
-      return '<tr><td>' + escapeHtml(h.timestamp) + '</td><td>' + escapeHtml(h.topic) + '</td><td>' + difficultyBadge(h.difficulty) +
-        '</td><td>' + escapeHtml(h.mode) + '</td><td>' + escapeHtml(h.correct) + '/' + escapeHtml(h.total) +
-        ' (' + escapeHtml(formatPercent(h.accuracy)) + ')</td><td>' + escapeHtml(formatClock(h.secondsTaken)) +
-        '</td><td>' + escapeHtml(h.pointsEarned) + '</td></tr>';
+      return '<tr><td class="cell-muted">' + escapeHtml(formatShortDate(h.timestamp)) + '</td><td class="cell-strong">' + escapeHtml(h.topic) + '</td><td>' + difficultyBadge(h.difficulty) +
+        '</td><td class="cell-muted">' + escapeHtml(h.mode) + '</td><td><span class="score-pill">' + escapeHtml(h.correct) + '/' + escapeHtml(h.total) +
+        ' &middot; ' + escapeHtml(formatPercent(h.accuracy)) + '</span></td><td class="cell-muted">' + escapeHtml(formatClock(h.secondsTaken)) +
+        '</td><td class="cell-points">' + escapeHtml(h.pointsEarned) + '</td></tr>';
     }).join('');
   }
 

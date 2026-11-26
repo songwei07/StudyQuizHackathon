@@ -7,64 +7,56 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">SQ</span> StudyQuiz</a>
-      <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle navigation">&#9776;</button>
-      <nav id="main-nav" class="main-nav" aria-label="Main navigation">
-        <a href="index.html" class="nav-link">Home</a>
-        <a href="study-quiz.html" class="nav-link">Study Quiz</a>
-        <a href="materials.html" class="nav-link">Study Materials</a>
-        <a href="progress.html" class="nav-link">Progress</a>
-        <a href="leaderboard.html" class="nav-link">Leaderboard</a>
-        <div id="nav-auth" class="nav-auth">
-          <button type="button" id="nav-login-button" class="btn btn-secondary btn-sm">Login</button>
-          <button type="button" id="nav-signup-button" class="btn btn-primary btn-sm">Sign Up</button>
-        </div>
-        <div id="nav-user" class="nav-user hidden">
-          <span id="nav-user-name"></span> <span class="badge">Member</span>
-          <button type="button" id="logout-button" class="btn btn-ghost btn-sm">Log out</button>
-        </div>
-      </nav>
-    </div>
-  </header>
+  <div id="site-header"></div>
 
-  <main class="container">
+  <main class="site-main" id="main-content">
     <div class="page-heading">
-      <h1>Leaderboard</h1>
-      <p>Registered students ranked by points. Points come from correct answers and finished quizzes.</p>
+      <div>
+        <p class="eyebrow"><span class="eyebrow-dot"></span>Leaderboard</p>
+        <h1>A little friendly competition.</h1>
+        <p class="page-sub">Made for your pace. Built around your curiosity.</p>
+      </div>
     </div>
 
     <div id="leaderboard-error" class="banner error hidden" role="alert"></div>
 
-    <!-- Your position (members) or an invitation to join (guests) -->
-    <section id="your-rank-card" class="card section hidden" aria-labelledby="your-rank-title">
-      <h2 id="your-rank-title">Your position</h2>
-      <p id="your-rank-text"></p>
-      <button type="button" id="guest-signup-button" class="btn btn-primary hidden">Sign up to join the leaderboard</button>
+    <section class="panel lb-card" aria-labelledby="lb-title">
+      <div class="lb-head">
+        <span class="icon" data-icon="trophy"></span>
+        <h2 id="lb-title">Great minds. Good company.</h2>
+        <p>Registered students ranked by points. Points come from correct answers and finished quizzes.</p>
+      </div>
+
+      <div id="leaderboard-loading" class="loading" style="padding:20px 24px"><div class="spinner" aria-hidden="true"></div> Loading rankings...</div>
+
+      <div class="table-wrapper">
+        <table id="leaderboard-table">
+          <caption class="visually-hidden">Student rankings by points</caption>
+          <thead>
+            <tr><th scope="col">Rank</th><th scope="col">Student</th><th scope="col">Points</th><th scope="col">Completed quizzes</th></tr>
+          </thead>
+          <tbody id="leaderboard-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Your position (members) or an invitation to join (guests) -->
+      <div id="your-rank-card" class="lb-foot hidden">
+        <div>
+          <h2 id="your-rank-title">Save your seat at the table.</h2>
+          <p id="your-rank-text"></p>
+        </div>
+        <button type="button" id="guest-signup-button" class="btn btn-primary hidden">Join the community<span class="icon arrow" data-icon="arrow"></span></button>
+      </div>
     </section>
-
-    <div id="leaderboard-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading rankings...</div>
-
-    <div class="table-wrapper">
-      <table id="leaderboard-table">
-        <caption class="visually-hidden">Student rankings by points</caption>
-        <thead>
-          <tr><th scope="col">Rank</th><th scope="col">Student</th><th scope="col">Points</th><th scope="col">Completed quizzes</th></tr>
-        </thead>
-        <tbody id="leaderboard-body"></tbody>
-      </table>
-    </div>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">StudyQuiz &middot; WIX1002 FOP Hackathon &middot; Supporting UN SDG 4: Quality Education</div>
-  </footer>
-
+  <div id="site-footer"></div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="js/mock.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/layout.js"></script>
   <script src="js/api.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/leaderboard.js"></script>

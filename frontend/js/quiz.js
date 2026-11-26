@@ -144,8 +144,10 @@
 
   /* ---------- showing a question ---------- */
 
+  function pad2(number) { return number < 10 ? '0' + number : String(number); }
+
   function updateProgress() {
-    $('#quiz-progress-text').textContent = 'Question ' + (current + 1) + ' of ' + session.questions.length;
+    $('#quiz-progress-text').textContent = 'QUESTION ' + pad2(current + 1) + ' / ' + pad2(session.questions.length);
     $('#quiz-score-text').textContent = correctCount + ' correct';
     const bar = $('#quiz-progress-bar');
     bar.max = session.questions.length;
@@ -217,7 +219,7 @@
     const panel = $('#feedback-panel');
     panel.className = 'feedback-panel ' + (result.correct ? 'correct' : 'incorrect');
     panel.innerHTML =
-      '<strong>' + (result.correct ? '&#10003; Correct!' : '&#10007; Not quite.') + '</strong>' +
+      '<strong>' + (result.correct ? 'That’s right. Nicely done!' : 'A new thing learned.') + '</strong>' +
       '<p>Correct answer: <strong>' + escapeHtml(result.correctAnswer) + '</strong></p>' +
       '<p>' + escapeHtml(result.explanation) + '</p>' +
       (result.pointsEarned > 0 ? '<p class="hint">+' + escapeHtml(result.pointsEarned) + ' points</p>' : '');
@@ -290,10 +292,23 @@
   /* ---------- countdown (display only) ---------- */
 
   function startTimer() {
-    if (!session.timed || !(session.timeLimitSeconds > 0)) { return; }
-    remaining = session.timeLimitSeconds;
     const chip = $('#timer-chip');
     chip.classList.remove('hidden');
+
+    // Untimed quiz: just show how long the student has been studying (display only).
+    if (!session.timed || !(session.timeLimitSeconds > 0)) {
+      let elapsed = 0;
+      $('#timer-label').textContent = '';
+      $('#timer-display').textContent = formatClock(0);
+      timerId = setInterval(function () {
+        elapsed++;
+        $('#timer-display').textContent = formatClock(elapsed);
+      }, 1000);
+      return;
+    }
+
+    remaining = session.timeLimitSeconds;
+    $('#timer-label').textContent = 'left';
     $('#timer-display').textContent = formatClock(remaining);
     timerId = setInterval(function () {
       remaining--;
@@ -320,6 +335,7 @@
         '<span class="badge badge-muted">' + session.questions.length + ' questions</span>' +
         (session.timed ? '<span class="badge badge-warning">Timed</span>' : '<span class="badge badge-muted">Untimed</span>') +
         '<span class="badge">' + (config.source === 'BANK' ? 'Saved questions' : 'AI generated') + '</span>';
+      document.title = 'StudyQuiz - ' + session.topic;
       setLoading($('#quiz-loading'), false);
       $('#quiz-card').classList.remove('hidden');
       renderQuestion();
