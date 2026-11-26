@@ -1,3 +1,12 @@
 out/
 data/config.txt
 data/ai_log.txt
+# Personal runtime data: contains passwords / user history from testing.
+# The app recreates all of these (with seed questions) on first run.
+data/users.txt
+data/attempts.txt
+data/materials.txt
+data/material_*.txt
+data/progress_report_*.txt
+data/questions.txt
+

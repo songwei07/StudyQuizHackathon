@@ -1,0 +1,707 @@
+package studyquiz.http;
+
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
+
+import studyquiz.ai.AIServiceException;
+import studyquiz.manager.MaterialManager;
+import studyquiz.manager.ProgressManager;
+import studyquiz.manager.QuestionBank;
+import studyquiz.manager.QuizManager;
+import studyquiz.manager.UserManager;
+import studyquiz.model.Attempt;
+import studyquiz.model.MCQQuestion;
+import studyquiz.model.Question;
+import studyquiz.model.QuizSession;
+import studyquiz.model.StudyMaterial;
+import studyquiz.model.User;
+import studyquiz.util.FileStore;
+import studyquiz.util.Json;
+
+/**
+ * ApiRouter.java
+ * Turns one HTTP request into a JSON response by calling the manager
+ * classes. This class only translates: it reads the request, asks the
+ * business logic (managers) for the answer and formats it as JSON.
+ * No business rules live here - that is the managers' job.
+ *
+ * The endpoints match the contract documented in frontend/js/api.js.
+ */
+public class ApiRouter {
+
+    private final UserManager users;
+    private final QuestionBank bank;
+    private final ProgressManager progress;
+    private final MaterialManager materials;
+    private final QuizManager quizzes;
+
+    public ApiRouter(UserManager users, QuestionBank bank, ProgressManager progress,
+                     MaterialManager materials, QuizManager quizzes) {
+        this.users = users;
+        this.bank = bank;
+        this.progress = progress;
+        this.materials = materials;
+        this.quizzes = quizzes;
+    }
+
+    /**
+     * Handle one /api/... request. Returns the response JSON, or throws
+     * ApiException with status + message when something is wrong.
+     * rawBody holds the request bytes (read once by the server); body is
+     * the same bytes as UTF-8 text for the JSON endpoints.
+     */
+    public String handle(HttpExchange exchange, String method, String path,
+                         String body, byte[] rawBody, Headers headers) throws ApiException {
+        String key = method + " " + path;
+
+        switch (key) {
+            case "POST /api/guest/start":
+                return guestStart();
+            case "POST /api/auth/register":
+                return register(body);
+            case "POST /api/auth/login":
+                return login(body, headers);
+            case "GET /api/dashboard":
+                return dashboard(currentUser(headers));
+            case "GET /api/questions/topics":
+                return topics();
+            case "POST /api/quiz/start":
+                return quizStart(currentUser(headers), body);
+            case "POST /api/quiz/answer":
+                return quizAnswer(currentUser(headers), body);
+            case "POST /api/quiz/finish":
+                return quizFinish(currentUser(headers), body);
+            case "GET /api/progress":
+                return progressJson(currentUser(headers));
+            case "GET /api/leaderboard":
+                return leaderboardJson(currentUser(headers));
+            case "POST /api/materials/upload":
+                return materialsUpload(exchange, rawBody, headers);
+            case "GET /api/materials":
+                return materialsList(currentUser(headers));
+            case "POST /api/materials/videos":
+                return materialsVideos(currentUser(headers), body);
+            case "GET /api/report/progress":
+                return reportProgress(currentUser(headers));
+            default:
+                throw new ApiException(404, "Unknown endpoint: " + key);
+        }
+    }
+
+    /* ---------- helpers ---------- */
+
+    /** First value of a header, or null when the header is absent. */
+    private static String header(Headers headers, String name) {
+        if (headers == null) {
+            return null;
+        }
+        java.util.List<String> values = headers.get(name);
+        return values == null || values.isEmpty() ? null : values.get(0);
+    }
+
+    /** The user identified by the X-User-Id header (null when unknown). */
+    private User currentUser(Headers headers) {
+        String id = header(headers, "X-User-Id");
+        return id == null ? null : users.findById(id);
+    }
+
+    private String ok(String json) {
+        return json;
+    }
+
+    /* ---------- auth ---------- */
+
+    private String guestStart() {
+        User guest = users.createGuest();
+        return "{\"userId\":\"" + guest.getUserId() + "\",\"role\":\"GUEST\","
+                + "\"displayName\":\"Guest\"}";
+    }
+
+    private String register(String body) throws ApiException {
+        String displayName = Json.textOf(body, "displayName");
+        String username = Json.textOf(body, "username");
+        String password = Json.textOf(body, "password");
+        String guestId = Json.textOf(body, "guestId");
+
+        if (displayName.isEmpty()) {
+            throw new ApiException(400, "Please enter a display name.");
+        }
+        if (username.isEmpty() || !username.matches("[A-Za-z0-9]{3,20}")) {
+            throw new ApiException(400, "Username must be 3-20 letters or digits.");
+        }
+        if (password.length() < 6) {
+            throw new ApiException(400, "Password must be at least 6 characters.");
+        }
+        if (users.findByUsername(username) != null) {
+            throw new ApiException(400, "That username is already taken.");
+        }
+        User member = users.register(displayName, username, password, guestId);
+        if (member == null) {
+            throw new ApiException(400, "The account could not be created.");
+        }
+        if (guestId != null && !guestId.isEmpty()) {
+            progress.reassignAttempts(guestId, member.getUserId());
+        }
+        return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
+                + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
+    }
+
+    private String login(String body, Headers headers) throws ApiException {
+        String username = Json.textOf(body, "username");
+        String password = Json.textOf(body, "password");
+        String guestId = Json.textOf(body, "guestId");
+
+        if (username.isEmpty() || password.isEmpty()) {
+            throw new ApiException(400, "Please enter your username and password.");
+        }
+        User member = users.login(username, password);
+        if (member == null) {
+            throw new ApiException(400, "Wrong username or password.");
+        }
+        if (guestId != null && !guestId.isEmpty()) {
+            progress.reassignAttempts(guestId, member.getUserId());
+        }
+        return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
+                + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
+    }
+
+    /* ---------- dashboard & topics ---------- */
+
+    private String dashboard(User user) {
+        String id = user == null ? "" : user.getUserId();
+        int quizzes = progress.quizCount(id);
+        int answered = progress.questionsAnswered(id);
+        int correct = progress.correctCount(id);
+        int seconds = progress.studySeconds(id);
+        double accuracy = progress.accuracy(id);
+
+        // Recent attempts (up to 5, newest first)
+        Attempt[] history = progress.attemptsOf(id);
+        StringBuilder recent = new StringBuilder();
+        int recentCount = Math.min(5, history.length);
+        for (int i = 0; i < recentCount; i++) {
+            Attempt a = history[i];
+            if (recent.length() > 0) {
+                recent.append(',');
+            }
+            recent.append("{\"topic\":\"").append(Json.escape(a.getTopic()))
+                    .append("\",\"difficulty\":\"").append(Json.escape(a.getDifficulty()))
+                    .append("\",\"correct\":").append(a.getCorrect())
+                    .append(",\"total\":").append(a.getTotal())
+                    .append(",\"timestamp\":\"").append(a.getTimestamp()).append("\"}");
+        }
+
+        // Recommendations: the 3 weakest topics, or popular starter topics
+        String[][] weakest = topicAccuracy(id, 3, true);
+        StringBuilder recommendations = new StringBuilder();
+        for (int i = 0; i < weakest.length; i++) {
+            if (recommendations.length() > 0) {
+                recommendations.append(',');
+            }
+            String difficulty = Double.parseDouble(weakest[i][1]) < 60 ? "EASY" : "MEDIUM";
+            recommendations.append("{\"topic\":\"").append(Json.escape(weakest[i][0]))
+                    .append("\",\"difficulty\":\"").append(difficulty)
+                    .append("\",\"reason\":\"Your accuracy here is ")
+                    .append(Math.round(Double.parseDouble(weakest[i][1])))
+                    .append("%. A little more practice will help.\"}");
+        }
+        String[] starters = { "Java Object-Oriented Programming",
+                "Trigonometric Identities", "Cybersecurity Fundamentals" };
+        for (int i = 0; i < starters.length && recommendations.length() < 2 * 90; i++) {
+            // top up to at least ~2 recommendations with popular topics
+        }
+        // simpler top-up: ensure at least 3 entries overall
+        for (int i = 0; i < starters.length && countEntries(recommendations.toString()) < 3; i++) {
+            if (containsTopic(recommendations.toString(), starters[i])) {
+                continue;
+            }
+            if (recommendations.length() > 0) {
+                recommendations.append(',');
+            }
+            recommendations.append("{\"topic\":\"").append(Json.escape(starters[i]))
+                    .append("\",\"difficulty\":\"MEDIUM\",")
+                    .append("\"reason\":\"Popular with students this week.\"}");
+        }
+
+        // Daily goals
+        String today = FileStore.today();
+        int todayQuizzes = 0;
+        int todayQuestions = 0;
+        int todaySeconds = 0;
+        for (int i = 0; i < history.length; i++) {
+            if (history[i].getTimestamp().startsWith(today)) {
+                todayQuizzes++;
+                todayQuestions += history[i].getTotal();
+                todaySeconds += history[i].getSecondsTaken();
+            }
+        }
+        String dailyGoals = "["
+                + goal("Complete 1 quiz", todayQuizzes, 1) + ","
+                + goal("Answer 20 questions", todayQuestions, 20) + ","
+                + goal("Study for 30 minutes", todaySeconds / 60, 30)
+                + "]";
+
+        return "{\"stats\":{\"quizzesTaken\":" + quizzes
+                + ",\"questionsAnswered\":" + answered
+                + ",\"accuracy\":" + accuracy
+                + ",\"studySeconds\":" + seconds
+                + "},\"recent\":[" + recent
+                + "],\"recommendations\":[" + recommendations
+                + "],\"dailyGoals\":" + dailyGoals + "}";
+    }
+
+    /** One daily-goal JSON object. */
+    private String goal(String label, int current, int target) {
+        int safeCurrent = Math.min(current, target);
+        return "{\"label\":\"" + Json.escape(label) + "\",\"current\":" + safeCurrent
+                + ",\"target\":" + target + ",\"done\":" + (safeCurrent >= target) + "}";
+    }
+
+    /** Count entries in a JSON array string. */
+    private int countEntries(String jsonArray) {
+        int count = 0;
+        for (int i = 0; i < jsonArray.length(); i++) {
+            if (jsonArray.charAt(i) == '{') {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** True when the topic already appears in the recommendations text. */
+    private boolean containsTopic(String json, String topic) {
+        return json.indexOf(Json.escape(topic)) >= 0;
+    }
+
+    /**
+     * Topics of one user with their accuracy, sorted.
+     * weakest=true -> ascending (worst first); false -> descending.
+     */
+    private String[][] topicAccuracy(String userId, int limit, boolean weakest) {
+        // collect distinct topics
+        Attempt[] history = progress.attemptsOf(userId);
+        String[] names = new String[history.length];
+        int[] corrects = new int[history.length];
+        int[] totals = new int[history.length];
+        int distinct = 0;
+        for (int i = 0; i < history.length; i++) {
+            String topic = history[i].getTopic();
+            int found = -1;
+            for (int j = 0; j < distinct; j++) {
+                if (names[j].equalsIgnoreCase(topic)) {
+                    found = j;
+                    break;
+                }
+            }
+            if (found >= 0) {
+                corrects[found] += history[i].getCorrect();
+                totals[found] += history[i].getTotal();
+            } else {
+                names[distinct] = topic;
+                corrects[distinct] = history[i].getCorrect();
+                totals[distinct] = history[i].getTotal();
+                distinct++;
+            }
+        }
+        String[][] rows = new String[distinct][];
+        for (int i = 0; i < distinct; i++) {
+            double accuracy = totals[i] == 0 ? 0
+                    : Math.round((corrects[i] * 1000.0) / totals[i]) / 10.0;
+            rows[i] = new String[] { names[i], String.valueOf(accuracy) };
+        }
+        // selection sort
+        for (int i = 0; i < distinct - 1; i++) {
+            int pick = i;
+            for (int j = i + 1; j < distinct; j++) {
+                double a = Double.parseDouble(rows[j][1]);
+                double b = Double.parseDouble(rows[pick][1]);
+                if (weakest ? a < b : a > b) {
+                    pick = j;
+                }
+            }
+            if (pick != i) {
+                String[] temp = rows[i];
+                rows[i] = rows[pick];
+                rows[pick] = temp;
+            }
+        }
+        int size = Math.min(limit, distinct);
+        String[][] result = new String[size][];
+        for (int i = 0; i < size; i++) {
+            result[i] = rows[i];
+        }
+        return result;
+    }
+
+    private String topics() {
+        String[][] list = bank.topicList();
+        StringBuilder json = new StringBuilder("{\"topics\":[");
+        for (int i = 0; i < list[0].length; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"name\":\"").append(Json.escape(list[0][i]))
+                    .append("\",\"count\":").append(list[1][i]).append("}");
+        }
+        json.append("]}");
+        return json.toString();
+    }
+
+    /* ---------- quiz ---------- */
+
+    private String quizStart(User user, String body) throws ApiException {
+        String source = Json.textOf(body, "source");
+        String topic = Json.textOf(body, "topic");
+        String materialId = Json.textOf(body, "materialId");
+        String difficulty = Json.textOf(body, "difficulty");
+        int count = Json.intOf(body, "count", 10);
+        boolean timed = Json.boolOf(body, "timed", false);
+
+        try {
+            QuizSession session = quizzes.startQuiz(user, source, topic, materialId,
+                    difficulty, count, timed);
+            return sessionJson(session);
+        } catch (AIServiceException error) {
+            throw new ApiException(503, error.getMessage(), "AI_UNAVAILABLE");
+        } catch (IllegalArgumentException error) {
+            throw new ApiException(400, error.getMessage());
+        }
+    }
+
+    /** Build the session JSON WITHOUT any correct answers. */
+    private String sessionJson(QuizSession session) {
+        StringBuilder json = new StringBuilder();
+        json.append("{\"sessionId\":\"").append(session.getSessionId())
+                .append("\",\"topic\":\"").append(Json.escape(session.getTopic()))
+                .append("\",\"difficulty\":\"").append(session.getDifficulty())
+                .append("\",\"timed\":").append(session.isTimed())
+                .append(",\"timeLimitSeconds\":").append(session.getTimeLimitSeconds())
+                .append(",\"questions\":[");
+        for (int i = 0; i < session.getQuestionCount(); i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append(questionJson(session.getQuestion(i)));
+        }
+        json.append("]}");
+        return json.toString();
+    }
+
+    /** One question JSON (options included, answers never included). */
+    private String questionJson(Question question) {
+        StringBuilder json = new StringBuilder();
+        json.append("{\"id\":\"").append(question.getId())
+                .append("\",\"type\":\"").append(question.getType())
+                .append("\",\"text\":\"").append(Json.escape(question.getText()))
+                .append("\",\"instructions\":\"").append(Json.escape(question.getInstructions()))
+                .append("\",\"difficulty\":\"").append(question.getDifficulty())
+                .append("\",\"topic\":\"").append(Json.escape(question.getTopic()))
+                .append("\",\"options\":[");
+        if (question instanceof MCQQuestion) {
+            MCQQuestion mcq = (MCQQuestion) question;
+            for (int i = 0; i < mcq.getOptionCount(); i++) {
+                if (i > 0) {
+                    json.append(',');
+                }
+                json.append("{\"id\":\"").append(mcq.getOptionId(i))
+                        .append("\",\"text\":\"").append(Json.escape(mcq.getOptionText(i)))
+                        .append("\"}");
+            }
+        } else if (question instanceof studyquiz.model.OrderQuestion) {
+            studyquiz.model.OrderQuestion order =
+                    (studyquiz.model.OrderQuestion) question;
+            String[] shuffledIds = order.shuffledItemIds();
+            for (int i = 0; i < shuffledIds.length; i++) {
+                if (i > 0) {
+                    json.append(',');
+                }
+                int originalIndex = Integer.parseInt(shuffledIds[i]) - 1;
+                json.append("{\"id\":\"").append(shuffledIds[i])
+                        .append("\",\"text\":\"").append(Json.escape(order.getItem(originalIndex)))
+                        .append("\"}");
+            }
+        }
+        json.append("]}");
+        return json.toString();
+    }
+
+    private String quizAnswer(User user, String body) throws ApiException {
+        String sessionId = Json.textOf(body, "sessionId");
+        String questionId = Json.textOf(body, "questionId");
+        String answer = Json.textOf(body, "answer");
+        try {
+            QuizManager.AnswerResult result = quizzes.checkAnswer(user, sessionId,
+                    questionId, answer);
+            return "{\"correct\":" + result.correct
+                    + ",\"correctAnswer\":\"" + Json.escape(result.correctAnswer)
+                    + "\",\"correctOptionId\":"
+                    + (result.correctOptionId == null
+                        ? "null"
+                        : "\"" + result.correctOptionId + "\"")
+                    + ",\"explanation\":\"" + Json.escape(result.explanation)
+                    + "\",\"pointsEarned\":" + result.pointsEarned + "}";
+        } catch (IllegalArgumentException error) {
+            throw new ApiException(400, error.getMessage());
+        }
+    }
+
+    private String quizFinish(User user, String body) throws ApiException {
+        String sessionId = Json.textOf(body, "sessionId");
+        try {
+            Attempt attempt = quizzes.finishQuiz(user, sessionId);
+            boolean member = user != null && user.isMember();
+            String message = member
+                    ? "Nice work! Your points were added to the leaderboard."
+                    : "Sign up to earn points and appear on the leaderboard.";
+            return "{\"topic\":\"" + Json.escape(attempt.getTopic())
+                    + "\",\"difficulty\":\"" + Json.escape(attempt.getDifficulty())
+                    + "\",\"total\":" + attempt.getTotal()
+                    + ",\"correct\":" + attempt.getCorrect()
+                    + ",\"accuracy\":" + attempt.accuracy()
+                    + ",\"secondsTaken\":" + attempt.getSecondsTaken()
+                    + ",\"pointsEarned\":" + attempt.getPointsEarned()
+                    + ",\"countsForLeaderboard\":" + member
+                    + ",\"message\":\"" + Json.escape(message) + "\"}";
+        } catch (IllegalArgumentException error) {
+            throw new ApiException(400, error.getMessage());
+        }
+    }
+
+    /* ---------- progress & leaderboard ---------- */
+
+    private String progressJson(User user) {
+        String id = user == null ? "" : user.getUserId();
+        int quizzes = progress.quizCount(id);
+        int answered = progress.questionsAnswered(id);
+        int correct = progress.correctCount(id);
+        int seconds = progress.studySeconds(id);
+        double accuracy = progress.accuracy(id);
+
+        Attempt[] history = progress.attemptsOf(id);
+        StringBuilder historyJson = new StringBuilder();
+        for (int i = 0; i < history.length; i++) {
+            if (historyJson.length() > 0) {
+                historyJson.append(',');
+            }
+            Attempt a = history[i];
+            historyJson.append("{\"timestamp\":\"").append(a.getTimestamp())
+                    .append("\",\"topic\":\"").append(Json.escape(a.getTopic()))
+                    .append("\",\"difficulty\":\"").append(a.getDifficulty())
+                    .append("\",\"mode\":\"").append(a.getMode())
+                    .append("\",\"correct\":").append(a.getCorrect())
+                    .append(",\"total\":").append(a.getTotal())
+                    .append(",\"accuracy\":").append(a.accuracy())
+                    .append(",\"secondsTaken\":").append(a.getSecondsTaken())
+                    .append(",\"pointsEarned\":").append(a.getPointsEarned()).append("}");
+        }
+
+        // strongest / weakest topics
+        String[][] strongest = topicAccuracy(id, 3, false);
+        String[][] weakest = topicAccuracy(id, 3, true);
+        String strongestJson = topicArrayJson(strongest);
+        String weakestJson = topicArrayJson(weakest);
+
+        // daily activity of the last 7 days
+        String[] days = new String[7];
+        int[] counts = new int[7];
+        for (int d = 6; d >= 0; d--) {
+            String day = minusDays(d);
+            int questions = 0;
+            for (int i = 0; i < history.length; i++) {
+                if (history[i].getTimestamp().startsWith(day)) {
+                    questions += history[i].getTotal();
+                }
+            }
+            days[6 - d] = day;
+            counts[6 - d] = questions;
+        }
+        StringBuilder daily = new StringBuilder();
+        for (int i = 0; i < 7; i++) {
+            if (i > 0) {
+                daily.append(',');
+            }
+            daily.append("{\"date\":\"").append(days[i]).append("\",\"questions\":")
+                    .append(counts[i]).append("}");
+        }
+
+        double avgSeconds = answered == 0 ? 0 : Math.round(seconds * 10.0 / answered) / 10.0;
+        return "{\"totals\":{\"quizzes\":" + quizzes
+                + ",\"questionsAnswered\":" + answered
+                + ",\"correct\":" + correct
+                + ",\"incorrect\":" + (answered - correct)
+                + ",\"accuracy\":" + accuracy
+                + ",\"avgSecondsPerQuestion\":" + avgSeconds
+                + ",\"studySeconds\":" + seconds
+                + "},\"strongestTopics\":" + strongestJson
+                + ",\"weakestTopics\":" + weakestJson
+                + ",\"dailyActivity\":[" + daily
+                + "],\"history\":[" + historyJson + "]}";
+    }
+
+    /** [{topic, accuracy}, ...] JSON from the parallel-arrays result. */
+    private String topicArrayJson(String[][] rows) {
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < rows.length; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"topic\":\"").append(Json.escape(rows[i][0]))
+                    .append("\",\"accuracy\":").append(rows[i][1]).append("}");
+        }
+        json.append("]");
+        return json.toString();
+    }
+
+    /** Date string of today minus n days (java.time does the calendar math). */
+    private String minusDays(int days) {
+        return java.time.LocalDate.now().minusDays(days).toString();
+    }
+
+    private String leaderboardJson(User user) {
+        String[][] entries = progress.leaderboard(users, 50);
+        StringBuilder json = new StringBuilder("{\"entries\":[");
+        for (int i = 0; i < entries.length; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"rank\":").append(entries[i][0])
+                    .append(",\"displayName\":\"").append(Json.escape(entries[i][1]))
+                    .append("\",\"points\":").append(entries[i][2])
+                    .append(",\"quizzes\":").append(entries[i][3]).append("}");
+        }
+        json.append("]");
+
+        // "you" entry when the requester is a member
+        String you = "null";
+        if (user != null && user.isMember()) {
+            for (int i = 0; i < entries.length; i++) {
+                if (entries[i][1].equals(user.getDisplayName())
+                        && entries[i][2].equals(String.valueOf(pointsOf(user.getUserId())))) {
+                    you = "{\"rank\":" + entries[i][0] + ",\"points\":" + entries[i][2]
+                            + ",\"quizzes\":" + entries[i][3] + "}";
+                    break;
+                }
+            }
+        }
+        json.append(",\"you\":").append(you).append("}");
+        return json.toString();
+    }
+
+    /** Total points of one user (loop over attempts). */
+    private int pointsOf(String userId) {
+        return progress.pointsOf(userId);
+    }
+
+    /* ---------- materials ---------- */
+
+    private String materialsUpload(HttpExchange exchange, byte[] rawBody,
+                                   Headers headers)
+            throws ApiException {
+        User user = currentUser(headers);
+        String userId = user == null ? "" : user.getUserId();
+        String fileName = header(headers, "X-File-Name");
+        if (fileName == null || fileName.isEmpty()) {
+            fileName = "upload.txt";
+        } else {
+            try {
+                fileName = java.net.URLDecoder.decode(fileName,
+                        java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException error) {
+                // keep the raw name when decoding fails
+            }
+        }
+        byte[] bytes = rawBody == null ? new byte[0] : rawBody;
+        try {
+            StudyMaterial material = materials.store(userId, fileName, bytes);
+            String fullText = materials.textOf(material);
+            return "{\"materialId\":\"" + material.getMaterialId()
+                    + "\",\"fileName\":\"" + Json.escape(material.getFileName())
+                    + "\",\"kind\":\"" + material.getKind()
+                    + "\",\"characters\":" + material.getCharacters()
+                    + ",\"preview\":\"" + Json.escape(material.preview(fullText))
+                    + "\",\"suggestedTopic\":\"" + Json.escape(material.suggestedTopic())
+                    + "\"}";
+        } catch (IllegalArgumentException error) {
+            throw new ApiException(400, error.getMessage());
+        }
+    }
+
+    private String materialsList(User user) {
+        String userId = user == null ? "" : user.getUserId();
+        StudyMaterial[] items = materials.materialsOf(userId);
+        StringBuilder json = new StringBuilder("{\"materials\":[");
+        for (int i = 0; i < items.length; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"materialId\":\"").append(items[i].getMaterialId())
+                    .append("\",\"fileName\":\"").append(Json.escape(items[i].getFileName()))
+                    .append("\",\"kind\":\"").append(items[i].getKind())
+                    .append("\",\"characters\":").append(items[i].getCharacters())
+                    .append(",\"uploadedAt\":\"").append(items[i].getUploadedAt())
+                    .append("\"}");
+        }
+        json.append("]}");
+        return json.toString();
+    }
+
+    private String materialsVideos(User user, String body) throws ApiException {
+        String materialId = Json.textOf(body, "materialId");
+        StudyMaterial material = materials.findById(materialId);
+        if (material == null) {
+            throw new ApiException(400, "Material not found. Upload it again.");
+        }
+        try {
+            String[][] suggestions = materials.videoSuggestions(ai(), material);
+            StringBuilder json = new StringBuilder("{\"topic\":\"")
+                    .append(Json.escape(material.suggestedTopic()))
+                    .append("\",\"suggestions\":[");
+            for (int i = 0; i < suggestions.length; i++) {
+                if (i > 0) {
+                    json.append(',');
+                }
+                json.append("{\"concept\":\"").append(Json.escape(suggestions[i][0]))
+                        .append("\",\"why\":\"").append(Json.escape(suggestions[i][1]))
+                        .append("\",\"query\":\"").append(Json.escape(suggestions[i][2]))
+                        .append("\",\"searchUrl\":\"").append(Json.escape(suggestions[i][3]))
+                        .append("\"}");
+            }
+            json.append("]}");
+            return json.toString();
+        } catch (AIServiceException error) {
+            throw new ApiException(503, error.getMessage(), "AI_UNAVAILABLE");
+        }
+    }
+
+    /** The shared AIHelper (reached through QuizManager's reference). */
+    private studyquiz.ai.AIHelper ai() {
+        return quizzes.ai();
+    }
+
+    private String reportProgress(User user) {
+        String id = user == null ? "" : user.getUserId();
+        String name = user == null ? "Guest" : user.getDisplayName();
+        String fileName = progress.writeReport(id, name);
+        String content = FileStore.readText(fileName);
+        return "{\"fileName\":\"" + Json.escape(fileName)
+                + "\",\"content\":\"" + Json.escape(content) + "\"}";
+    }
+
+    /* ---------- error type ---------- */
+
+    /** One API error with an HTTP status, message and optional code. */
+    public static class ApiException extends Exception {
+        public final int status;
+        public final String code;
+
+        public ApiException(int status, String message) {
+            this(status, message, null);
+        }
+
+        public ApiException(int status, String message, String code) {
+            super(message);
+            this.status = status;
+            this.code = code;
+        }
+    }
+}
