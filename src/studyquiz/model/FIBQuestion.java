@@ -1,5 +1,7 @@
 package studyquiz.model;
 
+import studyquiz.util.FileStore;
+
 /**
  * FIBQuestion.java
  * Fill-in-the-blank question: the student types the missing word or phrase.
@@ -83,9 +85,10 @@ public class FIBQuestion extends Question {
             if (i > 0) {
                 answers.append(";");
             }
-            answers.append(accepted[i]);
+            answers.append(FileStore.saveValue(accepted[i]));
         }
-        return "FIB|" + id + "|" + topic + "|" + difficulty + "|" + text
-                + "|" + explanation + "|" + answers;
+        return "FIB|" + FileStore.saveValue(id) + "|" + FileStore.saveValue(topic) + "|"
+                + difficulty + "|" + FileStore.saveValue(text)
+                + "|" + FileStore.saveValue(explanation) + "|" + answers;
     }
 }

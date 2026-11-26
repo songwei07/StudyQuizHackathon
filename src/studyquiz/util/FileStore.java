@@ -1,5 +1,7 @@
 package studyquiz.util;
 
+import studyquiz.exceptions.DataFileException;
+
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -29,6 +31,43 @@ public final class FileStore {
 
     /** Field separator used in all record files. */
     public static final String SEP = "|";
+
+    /** Placeholder written instead of a literal pipe inside a saved field. */
+    private static final String PIPE_TOKEN = "/P/";
+
+    /** Placeholder written instead of a literal semicolon inside a saved field. */
+    private static final String SEMI_TOKEN = "/S/";
+
+    /**
+     * Make a value safe for one |-separated record line: literal pipes
+     * become /P/, semicolons become /S/, newlines become spaces. Without
+     * this a user typing "|" in their name would split the record into
+     * extra fields and corrupt the data file. loadValue reverses it.
+     * A literal "/P/" or "/S/" typed by a user is doubled first ("//P//")
+     * so it can never be confused with the placeholder.
+     */
+    public static String saveValue(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace(PIPE_TOKEN, "/" + PIPE_TOKEN)
+                .replace(SEMI_TOKEN, "/" + SEMI_TOKEN)
+                .replace("|", PIPE_TOKEN)
+                .replace(";", SEMI_TOKEN)
+                .replace("\n", " ")
+                .replace("\r", " ");
+    }
+
+    /** Reverse saveValue: /P/ -> |, /S/ -> ;, //P// -> literal /P/. */
+    public static String loadValue(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("/" + PIPE_TOKEN, PIPE_TOKEN)
+                .replace("/" + SEMI_TOKEN, SEMI_TOKEN)
+                .replace(PIPE_TOKEN, "|")
+                .replace(SEMI_TOKEN, ";");
+    }
 
     private static final DateTimeFormatter STAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -117,6 +156,8 @@ public final class FileStore {
             }
             return true;
         } catch (IOException error) {
+            // A broken save must not crash the app: the data stays in
+            // memory, so the app keeps working until it is restarted.
             System.err.println("Could not write " + fileName + ": " + error.getMessage());
             return false;
         }
@@ -155,15 +196,16 @@ public final class FileStore {
         }
     }
 
-    /** Write one whole text file inside the data folder (used for material text and reports). */
-    public static boolean writeText(String fileName, String content) {
+    /** Write one whole text file inside the data folder (used for material text and reports).
+     *  Throws DataFileException when the file cannot be written. */
+    public static boolean writeText(String fileName, String content) throws DataFileException {
         try {
             File file = dataFile(fileName);
             Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
             return true;
         } catch (IOException error) {
-            System.err.println("Could not write " + fileName + ": " + error.getMessage());
-            return false;
+            throw new DataFileException(
+                    "Could not write the data file " + fileName + ".", error);
         }
     }
 

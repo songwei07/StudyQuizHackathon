@@ -232,8 +232,10 @@ public class ProgressManager {
     /**
      * Write the progress report of one user into a generated .txt file
      * (assignment rule: reports must be saved to text files).
+     * Throws DataFileException when the report file cannot be written.
      */
-    public String writeReport(String userId, String displayName) {
+    public String writeReport(String userId, String displayName)
+            throws studyquiz.exceptions.DataFileException {
         StringBuilder report = new StringBuilder();
         report.append("STUDYQUIZ PROGRESS REPORT\n");
         report.append("Generated: ").append(FileStore.timestamp()).append("\n");
@@ -261,5 +263,4 @@ public class ProgressManager {
         String fileName = "progress_report_" + userId + ".txt";
         FileStore.writeText(fileName, report.toString());
         return fileName;
-    }
-}
+    }}

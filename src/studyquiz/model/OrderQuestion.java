@@ -2,6 +2,8 @@ package studyquiz.model;
 
 import java.util.Random;
 
+import studyquiz.util.FileStore;
+
 /**
  * OrderQuestion.java
  * Ordering question: the student arranges items into the correct sequence.
@@ -115,9 +117,10 @@ public class OrderQuestion extends Question {
             if (i > 0) {
                 raw.append(";");
             }
-            raw.append(items[i]);
+            raw.append(FileStore.saveValue(items[i]));
         }
-        return "ORDER|" + id + "|" + topic + "|" + difficulty + "|" + text
-                + "|" + explanation + "|" + raw;
+        return "ORDER|" + FileStore.saveValue(id) + "|" + FileStore.saveValue(topic) + "|"
+                + difficulty + "|" + FileStore.saveValue(text)
+                + "|" + FileStore.saveValue(explanation) + "|" + raw;
     }
 }

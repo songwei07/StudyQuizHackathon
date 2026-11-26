@@ -1,5 +1,7 @@
 package studyquiz.model;
 
+import studyquiz.util.FileStore;
+
 /**
  * User.java
  * One user of StudyQuiz. Two roles exist, decided by the backend:
@@ -45,17 +47,24 @@ public class User {
         return "MEMBER".equals(role);
     }
 
-    /** One data-file line for users.txt. */
+    /**
+     * One data-file line for users.txt. displayName/username/password go
+     * through FileStore.saveValue so a "|" or ";" typed by the user cannot
+     * split the record into extra fields.
+     */
     public String toLine() {
-        return userId + "|" + role + "|" + displayName + "|" + username + "|" + password;
+        return userId + "|" + role + "|" + FileStore.saveValue(displayName)
+                + "|" + FileStore.saveValue(username) + "|" + FileStore.saveValue(password);
     }
 
-    /** Rebuild a user from one line of users.txt. */
+    /** Rebuild a user from one line of users.txt (unescaping saved values). */
     public static User fromLine(String line) {
         String[] f = line.split("\\|");
         if (f.length < 5) {
             return null;
         }
-        return new User(f[0], f[1], f[2], f[3], f[4]);
+        return new User(FileStore.loadValue(f[0]), FileStore.loadValue(f[1]),
+                FileStore.loadValue(f[2]), FileStore.loadValue(f[3]),
+                FileStore.loadValue(f[4]));
     }
 }

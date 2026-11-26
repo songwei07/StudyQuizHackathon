@@ -4,6 +4,11 @@ import java.util.Scanner;
 
 import studyquiz.ai.AIHelper;
 import studyquiz.ai.AIServiceException;
+import studyquiz.exceptions.DuplicateUserException;
+import studyquiz.exceptions.InvalidInputException;
+import studyquiz.exceptions.LoginFailedException;
+import studyquiz.exceptions.QuestionNotFoundException;
+import studyquiz.exceptions.UnsupportedFileException;
 import studyquiz.manager.MaterialManager;
 import studyquiz.manager.ProgressManager;
 import studyquiz.manager.QuestionBank;
@@ -174,7 +179,10 @@ public class ConsoleMenu {
             // AI down: keep the app alive, show the fallback message.
             System.out.println("AI FALLBACK: " + error.getMessage());
             System.out.println("Try the saved questions (option 1) instead.");
-        } catch (IllegalArgumentException error) {
+        } catch (QuestionNotFoundException error) {
+            // The session expired between questions; the quiz is over.
+            System.out.println("Quiz problem: " + error.getMessage());
+        } catch (InvalidInputException error) {
             System.out.println("Could not start the quiz: " + error.getMessage());
         }
     }
@@ -216,7 +224,9 @@ public class ConsoleMenu {
             if (result.pointsEarned > 0) {
                 System.out.println("(+" + result.pointsEarned + " points)");
             }
-        } catch (IllegalArgumentException error) {
+        } catch (QuestionNotFoundException error) {
+            System.out.println("Question problem: " + error.getMessage());
+        } catch (InvalidInputException error) {
             System.out.println(error.getMessage());
         }
     }
@@ -261,36 +271,31 @@ public class ConsoleMenu {
         String displayName = readLine("Display name: ");
         String username = readLine("Username (3-20 letters/digits): ");
         String password = readLine("Password (min 6 characters): ");
-        if (!username.matches("[A-Za-z0-9]{3,20}")) {
-            System.out.println("Invalid username format.");
-            return currentUser;
-        }
-        if (password.length() < 6) {
-            System.out.println("Password too short.");
-            return currentUser;
-        }
-        if (users.findByUsername(username) != null) {
-            System.out.println("That username is already taken.");
-            return currentUser;
-        }
-        User member = users.register(displayName, username, password, null);
-        if (member != null) {
+        try {
+            User member = users.register(displayName, username, password, null);
             System.out.println("Welcome, " + member.getDisplayName() + "!");
+            return member;
+        } catch (InvalidInputException error) {
+            System.out.println("Invalid account details: " + error.getMessage());
+            return currentUser;
+        } catch (DuplicateUserException error) {
+            System.out.println(error.getMessage());
+            return currentUser;
         }
-        return member;
     }
 
     /** Log in from console input. */
     private User login() {
         String username = readLine("Username: ");
         String password = readLine("Password: ");
-        User member = users.login(username, password);
-        if (member == null) {
-            System.out.println("Wrong username or password.");
+        try {
+            User member = users.login(username, password);
+            System.out.println("Welcome back, " + member.getDisplayName() + "!");
+            return member;
+        } catch (LoginFailedException error) {
+            System.out.println(error.getMessage());
             return currentUser;
         }
-        System.out.println("Welcome back, " + member.getDisplayName() + "!");
-        return member;
     }
 
     private boolean confirmLogout() {
@@ -319,8 +324,13 @@ public class ConsoleMenu {
         System.out.println("  Study time: " + (progress.studySeconds(id) / 60) + " minutes");
 
         // Save the progress report file (text file requirement).
-        String fileName = progress.writeReport(id, user.getDisplayName());
-        System.out.println("  Report saved to data/" + fileName);
+        String fileName;
+        try {
+            fileName = progress.writeReport(id, user.getDisplayName());
+            System.out.println("  Report saved to data/" + fileName);
+        } catch (studyquiz.exceptions.DataFileException error) {
+            System.out.println("  Report could not be saved: " + error.getMessage());
+        }
     }
 
     private void showLeaderboard() {
@@ -355,7 +365,9 @@ public class ConsoleMenu {
                     + " (" + material.getKind() + ", "
                     + material.getCharacters() + " characters).");
             System.out.println("It is now available for MATERIAL quizzes.");
-        } catch (IllegalArgumentException error) {
+        } catch (UnsupportedFileException error) {
+            System.out.println(error.getMessage());
+        } catch (InvalidInputException error) {
             System.out.println(error.getMessage());
         } catch (java.io.IOException error) {
             System.out.println("Could not read the file: " + error.getMessage());

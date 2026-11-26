@@ -4,6 +4,11 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 
 import studyquiz.ai.AIServiceException;
+import studyquiz.exceptions.DuplicateUserException;
+import studyquiz.exceptions.InvalidInputException;
+import studyquiz.exceptions.LoginFailedException;
+import studyquiz.exceptions.QuestionNotFoundException;
+import studyquiz.exceptions.UnsupportedFileException;
 import studyquiz.manager.MaterialManager;
 import studyquiz.manager.ProgressManager;
 import studyquiz.manager.QuestionBank;
@@ -123,27 +128,27 @@ public class ApiRouter {
         String password = Json.textOf(body, "password");
         String guestId = Json.textOf(body, "guestId");
 
-        if (displayName.isEmpty()) {
-            throw new ApiException(400, "Please enter a display name.");
+        try {
+            if (displayName.isEmpty()) {
+                throw new InvalidInputException("Please enter a display name.");
+            }
+            if (username.isEmpty() || !username.matches("[A-Za-z0-9]{3,20}")) {
+                throw new InvalidInputException("Username must be 3-20 letters or digits.");
+            }
+            if (password.length() < 6) {
+                throw new InvalidInputException("Password must be at least 6 characters.");
+            }
+            User member = users.register(displayName, username, password, guestId);
+            if (guestId != null && !guestId.isEmpty()) {
+                progress.reassignAttempts(guestId, member.getUserId());
+            }
+            return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
+                    + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
+        } catch (DuplicateUserException error) {
+            throw new ApiException(400, error.getMessage(), "DUPLICATE_USER");
+        } catch (InvalidInputException error) {
+            throw new ApiException(400, error.getMessage(), "INVALID_INPUT");
         }
-        if (username.isEmpty() || !username.matches("[A-Za-z0-9]{3,20}")) {
-            throw new ApiException(400, "Username must be 3-20 letters or digits.");
-        }
-        if (password.length() < 6) {
-            throw new ApiException(400, "Password must be at least 6 characters.");
-        }
-        if (users.findByUsername(username) != null) {
-            throw new ApiException(400, "That username is already taken.");
-        }
-        User member = users.register(displayName, username, password, guestId);
-        if (member == null) {
-            throw new ApiException(400, "The account could not be created.");
-        }
-        if (guestId != null && !guestId.isEmpty()) {
-            progress.reassignAttempts(guestId, member.getUserId());
-        }
-        return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
-                + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
     }
 
     private String login(String body, Headers headers) throws ApiException {
@@ -152,17 +157,18 @@ public class ApiRouter {
         String guestId = Json.textOf(body, "guestId");
 
         if (username.isEmpty() || password.isEmpty()) {
-            throw new ApiException(400, "Please enter your username and password.");
+            throw new ApiException(400, "Please enter your username and password.", "INVALID_INPUT");
         }
-        User member = users.login(username, password);
-        if (member == null) {
-            throw new ApiException(400, "Wrong username or password.");
+        try {
+            User member = users.login(username, password);
+            if (guestId != null && !guestId.isEmpty()) {
+                progress.reassignAttempts(guestId, member.getUserId());
+            }
+            return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
+                    + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
+        } catch (LoginFailedException error) {
+            throw new ApiException(400, error.getMessage(), "LOGIN_FAILED");
         }
-        if (guestId != null && !guestId.isEmpty()) {
-            progress.reassignAttempts(guestId, member.getUserId());
-        }
-        return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
-                + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
     }
 
     /* ---------- dashboard & topics ---------- */
@@ -363,8 +369,8 @@ public class ApiRouter {
             return sessionJson(session);
         } catch (AIServiceException error) {
             throw new ApiException(503, error.getMessage(), "AI_UNAVAILABLE");
-        } catch (IllegalArgumentException error) {
-            throw new ApiException(400, error.getMessage());
+        } catch (InvalidInputException error) {
+            throw new ApiException(400, error.getMessage(), "INVALID_INPUT");
         }
     }
 
@@ -440,8 +446,10 @@ public class ApiRouter {
                         : "\"" + result.correctOptionId + "\"")
                     + ",\"explanation\":\"" + Json.escape(result.explanation)
                     + "\",\"pointsEarned\":" + result.pointsEarned + "}";
-        } catch (IllegalArgumentException error) {
-            throw new ApiException(400, error.getMessage());
+        } catch (QuestionNotFoundException error) {
+            throw new ApiException(404, error.getMessage(), "QUESTION_NOT_FOUND");
+        } catch (InvalidInputException error) {
+            throw new ApiException(400, error.getMessage(), "INVALID_INPUT");
         }
     }
 
@@ -462,8 +470,8 @@ public class ApiRouter {
                     + ",\"pointsEarned\":" + attempt.getPointsEarned()
                     + ",\"countsForLeaderboard\":" + member
                     + ",\"message\":\"" + Json.escape(message) + "\"}";
-        } catch (IllegalArgumentException error) {
-            throw new ApiException(400, error.getMessage());
+        } catch (QuestionNotFoundException error) {
+            throw new ApiException(404, error.getMessage(), "QUESTION_NOT_FOUND");
         }
     }
 
@@ -621,8 +629,10 @@ public class ApiRouter {
                     + ",\"preview\":\"" + Json.escape(material.preview(fullText))
                     + "\",\"suggestedTopic\":\"" + Json.escape(material.suggestedTopic())
                     + "\"}";
-        } catch (IllegalArgumentException error) {
-            throw new ApiException(400, error.getMessage());
+        } catch (UnsupportedFileException error) {
+            throw new ApiException(400, error.getMessage(), "UNSUPPORTED_FILE");
+        } catch (InvalidInputException error) {
+            throw new ApiException(400, error.getMessage(), "INVALID_INPUT");
         }
     }
 
@@ -678,10 +688,15 @@ public class ApiRouter {
         return quizzes.ai();
     }
 
-    private String reportProgress(User user) {
+    private String reportProgress(User user) throws ApiException {
         String id = user == null ? "" : user.getUserId();
         String name = user == null ? "Guest" : user.getDisplayName();
-        String fileName = progress.writeReport(id, name);
+        String fileName;
+        try {
+            fileName = progress.writeReport(id, name);
+        } catch (studyquiz.exceptions.DataFileException error) {
+            throw new ApiException(500, error.getMessage(), "DATA_FILE_ERROR");
+        }
         String content = FileStore.readText(fileName);
         return "{\"fileName\":\"" + Json.escape(fileName)
                 + "\",\"content\":\"" + Json.escape(content) + "\"}";

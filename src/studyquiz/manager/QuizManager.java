@@ -3,6 +3,8 @@ package studyquiz.manager;
 
 import studyquiz.ai.AIHelper;
 import studyquiz.ai.AIServiceException;
+import studyquiz.exceptions.InvalidInputException;
+import studyquiz.exceptions.QuestionNotFoundException;
 import studyquiz.model.Attempt;
 import studyquiz.model.FIBQuestion;
 import studyquiz.model.MCQQuestion;
@@ -52,35 +54,35 @@ public class QuizManager {
      * config fields: source (AI/BANK/MATERIAL), topic, materialId,
      * difficulty (EASY/MEDIUM/HARD/ANY), count (5-20), timed.
      * Throws AIServiceException for AI/MATERIAL sources when the AI
-     * cannot be used, and IllegalArgumentException for bad input.
+     * cannot be used, and InvalidInputException for bad input.
      */
     public QuizSession startQuiz(User user, String source, String topic,
                                  String materialId, String difficulty, int count, boolean timed)
-            throws AIServiceException {
+            throws AIServiceException, InvalidInputException {
 
         String cleanSource = source == null ? "AI" : source.toUpperCase();
         String cleanDifficulty = difficulty == null || difficulty.trim().isEmpty()
                 ? "ANY" : difficulty.trim().toUpperCase();
         if (!cleanDifficulty.equals("EASY") && !cleanDifficulty.equals("MEDIUM")
                 && !cleanDifficulty.equals("HARD") && !cleanDifficulty.equals("ANY")) {
-            throw new IllegalArgumentException("Unknown difficulty: " + difficulty);
+            throw new InvalidInputException("Unknown difficulty: " + difficulty);
         }
         if (count < 5 || count > 20) {
-            throw new IllegalArgumentException("Choose between 5 and 20 questions.");
+            throw new InvalidInputException("Choose between 5 and 20 questions.");
         }
         if (cleanSource.equals("MATERIAL")) {
             if (materialId == null || materials.findById(materialId) == null) {
-                throw new IllegalArgumentException("Upload a study file first.");
+                throw new InvalidInputException("Upload a study file first.");
             }
         } else if (topic == null || topic.trim().isEmpty()) {
-            throw new IllegalArgumentException("Please enter a topic.");
+            throw new InvalidInputException("Please enter a topic.");
         }
 
         Question[] chosen;
         if (cleanSource.equals("BANK")) {
             chosen = pickFromBank(topic, cleanDifficulty, count);
             if (chosen.length == 0) {
-                throw new IllegalArgumentException(
+                throw new InvalidInputException(
                         "No saved questions match that topic. Try AI generation or upload your study materials.");
             }
         } else if (cleanSource.equals("MATERIAL")) {
@@ -169,21 +171,24 @@ public class QuizManager {
 
     /**
      * Check one answer and update the session score.
-     * Throws IllegalArgumentException for unknown session/question or a
-     * double answer attempt.
+     * Throws QuestionNotFoundException for an unknown session/question
+     * or a double answer attempt, and InvalidInputException when the
+     * answer text itself is unusable.
      */
-    public AnswerResult checkAnswer(User user, String sessionId, String questionId, String answer) {
+    public AnswerResult checkAnswer(User user, String sessionId, String questionId, String answer)
+            throws QuestionNotFoundException, InvalidInputException {
         QuizSession session = findSession(sessionId);
         if (session == null) {
-            throw new IllegalArgumentException("This quiz session has expired. Please start a new quiz.");
+            throw new QuestionNotFoundException(
+                    "This quiz session has expired. Please start a new quiz.");
         }
         int index = session.indexOfQuestion(questionId);
         if (index < 0) {
-            throw new IllegalArgumentException("That question is not part of this quiz.");
+            throw new QuestionNotFoundException("That question is not part of this quiz.");
         }
         Question question = session.getQuestion(index);
         if (session.isAnswered(index)) {
-            throw new IllegalArgumentException("This question was already answered.");
+            throw new InvalidInputException("This question was already answered.");
         }
 
         boolean correct = question.isCorrect(answer == null ? "" : answer.trim());
@@ -201,10 +206,11 @@ public class QuizManager {
      * Finish a quiz: compute the summary, save the attempt to history
      * and remove the session.
      */
-    public Attempt finishQuiz(User user, String sessionId) {
+    public Attempt finishQuiz(User user, String sessionId) throws QuestionNotFoundException {
         QuizSession session = findSession(sessionId);
         if (session == null) {
-            throw new IllegalArgumentException("This quiz session has expired. Please start a new quiz.");
+            throw new QuestionNotFoundException(
+                    "This quiz session has expired. Please start a new quiz.");
         }
         boolean member = user != null && user.isMember();
         int bonus = member ? 5 : 0; // finishing bonus for members

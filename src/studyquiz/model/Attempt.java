@@ -1,5 +1,7 @@
 package studyquiz.model;
 
+import studyquiz.util.FileStore;
+
 /**
  * Attempt.java
  * One finished quiz, saved to the history file. Progress and dashboard
@@ -48,20 +50,22 @@ public class Attempt {
         return Math.round((correct * 1000.0) / total) / 10.0;
     }
 
-    /** One line for attempts.txt. */
+    /** One line for attempts.txt (topic is escaped, numbers are safe). */
     public String toLine() {
-        return timestamp + "|" + userId + "|" + topic + "|" + difficulty + "|"
-                + mode + "|" + correct + "|" + total + "|" + secondsTaken + "|" + pointsEarned;
+        return timestamp + "|" + FileStore.saveValue(userId) + "|" + FileStore.saveValue(topic)
+                + "|" + difficulty + "|" + mode + "|" + correct + "|" + total + "|"
+                + secondsTaken + "|" + pointsEarned;
     }
 
-    /** Rebuild an attempt from one line of attempts.txt. */
+    /** Rebuild an attempt from one line of attempts.txt (unescaping saved values). */
     public static Attempt fromLine(String line) {
         String[] f = line.split("\\|");
         if (f.length < 9) {
             return null;
         }
         try {
-            return new Attempt(f[0], f[1], f[2], f[3], f[4],
+            return new Attempt(f[0], FileStore.loadValue(f[1]), FileStore.loadValue(f[2]),
+                    f[3], f[4],
                     Integer.parseInt(f[5].trim()),
                     Integer.parseInt(f[6].trim()),
                     Integer.parseInt(f[7].trim()),

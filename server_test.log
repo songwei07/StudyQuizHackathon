@@ -1,0 +1,46 @@
+Starting StudyQuiz...
+StudyQuiz server running at http://localhost:8765
+API key configured: no
+==========================================
+  StudyQuiz - console mode
+==========================================
+
+------------ MENU ------------
+1. Play a quiz
+2. List saved question topics
+3. Create an account
+4. Log in
+5. Log out
+6. Show my progress
+7. Show leaderboard
+8. Upload study material (file path)
+0. Exit console menu
+(playing as guest - enter 3 to track progress)
+Choose an option: Please choose a number from the menu.
+
+------------ MENU ------------
+1. Play a quiz
+2. List saved question topics
+3. Create an account
+4. Log in
+5. Log out
+6. Show my progress
+7. Show leaderboard
+8. Upload study material (file path)
+0. Exit console menu
+(playing as guest - enter 3 to track progress)
+Choose an option: Please choose a number from the menu.
+
+------------ MENU ------------
+1. Play a quiz
+2. List saved question topics
+3. Create an account
+4. Log in
+5. Log out
+6. Show my progress
+7. Show leaderboard
+8. Upload study material (file path)
+0. Exit console menu
+(playing as guest - enter 3 to track progress)
+Choose an option: Goodbye! (The web server keeps running.)
+StudyQuiz stopped.

@@ -1,5 +1,7 @@
 package studyquiz.model;
 
+import studyquiz.util.FileStore;
+
 /**
  * Question.java (ABSTRACT PARENT CLASS)
  * Base class for every quiz question. The three concrete question types
@@ -77,7 +79,11 @@ public abstract class Question {
         return 10;
     }
 
-    /** Reconstruct a question from one saved data-file line (factory method). */
+    /**
+     * Reconstruct a question from one saved data-file line (factory method).
+     * Text fields are unescaped with FileStore.loadValue because toLine
+     * escapes pipes/semicolons in user-entered text.
+     */
     public static Question fromLine(String line) {
         String[] f = line.split("\\|");
         if (f.length < 6) {
@@ -85,13 +91,17 @@ public abstract class Question {
         }
         String type = f[0].trim().toUpperCase();
         if (type.equals("MCQ") && f.length >= 8) {
-            return new MCQQuestion(f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+            return new MCQQuestion(FileStore.loadValue(f[1]), FileStore.loadValue(f[2]),
+                    f[3].trim(), FileStore.loadValue(f[4]), FileStore.loadValue(f[5]),
+                    f[6], f[7]);
         }
         if (type.equals("FIB")) {
-            return new FIBQuestion(f[1], f[2], f[3], f[4], f[5], f[6]);
+            return new FIBQuestion(FileStore.loadValue(f[1]), FileStore.loadValue(f[2]),
+                    f[3].trim(), FileStore.loadValue(f[4]), FileStore.loadValue(f[5]), f[6]);
         }
         if (type.equals("ORDER") && f.length >= 7) {
-            return new OrderQuestion(f[1], f[2], f[3], f[4], f[5], f[6]);
+            return new OrderQuestion(FileStore.loadValue(f[1]), FileStore.loadValue(f[2]),
+                    f[3].trim(), FileStore.loadValue(f[4]), FileStore.loadValue(f[5]), f[6]);
         }
         return null;
     }

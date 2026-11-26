@@ -1,5 +1,7 @@
 package studyquiz.model;
 
+import studyquiz.util.FileStore;
+
 /**
  * MCQQuestion.java
  * Multiple-choice question: several options, exactly one correct one.
@@ -98,9 +100,10 @@ public class MCQQuestion extends Question {
             if (i > 0) {
                 options.append(";");
             }
-            options.append(optionTexts[i]);
+            options.append(FileStore.saveValue(optionTexts[i]));
         }
-        return "MCQ|" + id + "|" + topic + "|" + difficulty + "|" + text
-                + "|" + explanation + "|" + options + "|" + answerLetter;
+        return "MCQ|" + FileStore.saveValue(id) + "|" + FileStore.saveValue(topic) + "|"
+                + difficulty + "|" + FileStore.saveValue(text)
+                + "|" + FileStore.saveValue(explanation) + "|" + options + "|" + answerLetter;
     }
 }

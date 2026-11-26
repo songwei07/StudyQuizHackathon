@@ -8,6 +8,8 @@ import java.util.zip.InflaterInputStream;
 
 import studyquiz.ai.AIHelper;
 import studyquiz.ai.AIServiceException;
+import studyquiz.exceptions.InvalidInputException;
+import studyquiz.exceptions.UnsupportedFileException;
 import studyquiz.model.StudyMaterial;
 import studyquiz.util.FileStore;
 import studyquiz.util.Json;
@@ -95,25 +97,27 @@ public class MaterialManager {
 
     /**
      * Store an uploaded file: extract its text and register the material.
-     * kind is decided from the file name. Throws IllegalArgumentException
-     * with a clear message for unsupported types or unreadable files.
+     * kind is decided from the file name. Throws UnsupportedFileException
+     * for wrong file types and InvalidInputException for empty/oversized
+     * or unreadable files.
      */
-    public StudyMaterial store(String userId, String fileName, byte[] bytes) {
+    public StudyMaterial store(String userId, String fileName, byte[] bytes)
+            throws UnsupportedFileException, InvalidInputException {
         String kind = kindOf(fileName);
         if (kind == null) {
-            throw new IllegalArgumentException(
+            throw new UnsupportedFileException(
                     "Unsupported file type. Upload a PDF, PPTX or TXT file.");
         }
         if (bytes == null || bytes.length == 0) {
-            throw new IllegalArgumentException("The uploaded file is empty.");
+            throw new InvalidInputException("The uploaded file is empty.");
         }
         if (bytes.length > 5 * 1024 * 1024) {
-            throw new IllegalArgumentException("That file is larger than 5 MB.");
+            throw new InvalidInputException("That file is larger than 5 MB.");
         }
 
         String text = extractText(kind, bytes);
         if (text == null || text.trim().isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new InvalidInputException(
                     "No readable text found in this file (scanned PDFs cannot be read).");
         }
         // Keep the extracted text to a sensible size.
@@ -126,7 +130,12 @@ public class MaterialManager {
             materialId = materialId + "0";
         }
         String textFile = "material_" + materialId + ".txt";
-        FileStore.writeText(textFile, text);
+        try {
+            FileStore.writeText(textFile, text);
+        } catch (studyquiz.exceptions.DataFileException error) {
+            // The upload still succeeds in memory; only the saved copy failed.
+            System.out.println("Warning: " + error.getMessage());
+        }
 
         StudyMaterial material = new StudyMaterial(materialId, userId, fileName, kind,
                 text.length(), FileStore.timestamp(), textFile);

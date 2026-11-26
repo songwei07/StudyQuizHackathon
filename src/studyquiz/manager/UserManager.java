@@ -1,6 +1,9 @@
 package studyquiz.manager;
 
 
+import studyquiz.exceptions.DuplicateUserException;
+import studyquiz.exceptions.InvalidInputException;
+import studyquiz.exceptions.LoginFailedException;
 import studyquiz.model.User;
 import studyquiz.util.FileStore;
 
@@ -91,20 +94,23 @@ public class UserManager {
     }
 
     /**
-     * Register a new member. Returns the created user, or null when the
-     * username is already taken (business rule checked in Java).
+     * Register a new member. Returns the created user.
+     * Throws InvalidInputException for a bad username/password format
+     * and DuplicateUserException when the username is already taken
+     * (business rules checked in Java; callers catch both).
      * When guestId is given, the guest's earlier attempts are re-attached
      * to the new account (ProgressManager.reassignAttempts).
      */
-    public User register(String displayName, String username, String password, String guestId) {
+    public User register(String displayName, String username, String password, String guestId)
+            throws InvalidInputException, DuplicateUserException {
         if (username == null || !username.matches("[A-Za-z0-9]{3,20}")) {
-            return null; // invalid username -> handled by the caller
+            throw new InvalidInputException("Username must be 3-20 letters or digits.");
         }
         if (password == null || password.length() < 6) {
-            return null; // invalid password -> handled by the caller
+            throw new InvalidInputException("Password must be at least 6 characters.");
         }
         if (findByUsername(username) != null) {
-            return null; // username taken
+            throw new DuplicateUserException("That username is already taken.");
         }
         String id = "U" + nextMemberNumber();
         User member = new User(id, "MEMBER",
@@ -137,13 +143,16 @@ public class UserManager {
         return max + 1;
     }
 
-    /** Check username + password; returns the member or null. */
-    public User login(String username, String password) {
+    /**
+     * Check username + password; returns the member or throws
+     * LoginFailedException when either is wrong.
+     */
+    public User login(String username, String password) throws LoginFailedException {
         User user = findByUsername(username);
-        if (user != null && user.getPassword().equals(password)) {
-            return user;
+        if (user == null || !user.getPassword().equals(password)) {
+            throw new LoginFailedException("Wrong username or password.");
         }
-        return null;
+        return user;
     }
 
     /** Total registered members (for reports). */
