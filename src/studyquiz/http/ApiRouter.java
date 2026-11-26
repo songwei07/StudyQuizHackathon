@@ -86,6 +86,8 @@ public class ApiRouter {
                 return materialsList(currentUser(headers));
             case "POST /api/materials/videos":
                 return materialsVideos(currentUser(headers), body);
+            case "POST /api/videos/topic":
+                return topicVideos(body);
             case "GET /api/report/progress":
                 return reportProgress(currentUser(headers));
             default:
@@ -686,6 +688,36 @@ public class ApiRouter {
     /** The shared AIHelper (reached through QuizManager's reference). */
     private studyquiz.ai.AIHelper ai() {
         return quizzes.ai();
+    }
+
+    /**
+     * Learning video suggestions for a plain topic (no upload needed).
+     * The URLs are YouTube SEARCH links built by Java with URLEncoder,
+     * never AI-invented video links. No AI key is required.
+     */
+    private String topicVideos(String body) throws ApiException {
+        String topic = Json.textOf(body, "topic");
+        String[][] suggestions;
+        try {
+            suggestions = materials.topicVideoSuggestions(topic);
+        } catch (IllegalArgumentException error) {
+            throw new ApiException(400, error.getMessage(), "INVALID_INPUT");
+        }
+        StringBuilder json = new StringBuilder("{\"topic\":\"")
+                .append(Json.escape(topic))
+                .append("\",\"suggestions\":[");
+        for (int i = 0; i < suggestions.length; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"concept\":\"").append(Json.escape(suggestions[i][0]))
+                    .append("\",\"why\":\"").append(Json.escape(suggestions[i][1]))
+                    .append("\",\"query\":\"").append(Json.escape(suggestions[i][2]))
+                    .append("\",\"searchUrl\":\"").append(Json.escape(suggestions[i][3]))
+                    .append("\"}");
+        }
+        json.append("]}");
+        return json.toString();
     }
 
     private String reportProgress(User user) throws ApiException {

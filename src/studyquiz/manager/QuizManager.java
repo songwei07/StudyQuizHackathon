@@ -196,8 +196,45 @@ public class QuizManager {
         int points = correct && member ? question.points() : 0;
         session.recordAnswer(index, correct, member);
 
+        // Instant feedback: when the answer is wrong, try to get an AI
+        // explanation of WHY the chosen answer is wrong. If the AI is
+        // unavailable (missing key, no internet, API error) we fall back
+        // to the explanation stored with the question - the app must
+        // never crash or hang because of AI problems.
+        String explanation = question.getExplanation();
+        if (!correct) {
+            explanation = aiWrongAnswerExplanation(question, answer, explanation);
+        }
+
         return new AnswerResult(correct, question.correctAnswerText(),
-                question.correctOptionId(), question.getExplanation(), points);
+                question.correctOptionId(), explanation, points);
+    }
+
+    /**
+     * Ask the AI to explain why the student's answer is wrong and what
+     * the correct answer is. Returns the AI text on success (it is also
+     * logged to ai_log.txt by AIHelper), or the stored explanation as
+     * fallback when AIServiceException is thrown. Never throws.
+     */
+    private String aiWrongAnswerExplanation(Question question, String givenAnswer,
+                                           String fallback) {
+        String prompt = "A student answered a quiz question wrongly. Explain in 2-3 short "
+                + "sentences why their answer is wrong and what the correct answer is. "
+                + "Be friendly and encouraging.\n"
+                + "Question: " + question.getText() + "\n"
+                + "Student's answer: " + (givenAnswer == null ? "(empty)" : givenAnswer) + "\n"
+                + "Correct answer: " + question.correctAnswerText() + "\n"
+                + "Explanation of the correct answer: " + question.getExplanation();
+        try {
+            String aiText = ai.ask(prompt);
+            if (aiText != null && !aiText.trim().isEmpty()) {
+                return aiText.trim();
+            }
+            return fallback;
+        } catch (AIServiceException error) {
+            // AI unavailable: the stored explanation is the fallback.
+            return fallback;
+        }
     }
 
     /* ================= finishing ================= */

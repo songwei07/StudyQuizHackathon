@@ -38,6 +38,12 @@
         Java asks the AI for the key concepts of the material and a good YouTube search phrase for each,
         then builds searchUrl = "https://www.youtube.com/results?search_query=" + URL-encoded query.
         The AI is NOT asked for video ids or links (it cannot browse, so it would invent them).
+   POST /api/videos/topic
+        {topic}
+        -> {topic, suggestions:[{concept, why, query, searchUrl}]}   (4-6 items)
+        Works for ANY topic without an upload and without an AI key: Java builds each
+        searchUrl = "https://www.youtube.com/results?search_query=" + URL-encoded phrase
+        from the topic itself. No AI-invented links.
    POST /api/quiz/start
         {source:"AI"|"BANK"|"MATERIAL", topic, materialId (only for MATERIAL),
          difficulty:"EASY"|"MEDIUM"|"HARD"|"ANY", count, timed}

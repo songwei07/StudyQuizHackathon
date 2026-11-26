@@ -353,4 +353,56 @@ public class MaterialManager {
     static String safeText(String value) {
         return value == null ? "" : Json.escape(value);
     }
+
+    /**
+     * Learning video suggestions for ANY topic, without needing the AI
+     * service: Java builds a YouTube SEARCH url from each phrase with
+     * URLEncoder, so no dead AI-invented video links are ever shown
+     * (assignment rule: search links, not invented URLs).
+     * Returns rows of [concept, why, query, searchUrl] in a plain
+     * 2D String array (no collections).
+     */
+    public String[][] topicVideoSuggestions(String topic) {
+        String clean = topic == null ? "" : topic.trim();
+        if (clean.isEmpty()) {
+            throw new IllegalArgumentException("Please enter a topic first.");
+        }
+
+        // Split the topic into keyword phrases. "Java OOP" also suggests
+        // each word separately, so longer topics get useful sub-searches.
+        String[] words = clean.split("\\s+");
+        String[] phrases = new String[6];
+        int count = 0;
+        phrases[count] = clean + " explained for beginners";
+        count++;
+        phrases[count] = clean + " tutorial";
+        count++;
+        if (words.length >= 2) {
+            // sub-keywords of a multi-word topic, e.g. "OOP", "Java"
+            for (int i = 0; i < words.length && count < phrases.length; i++) {
+                String word = words[i].trim();
+                if (word.length() >= 3) {
+                    phrases[count] = word + " explained";
+                    count++;
+                }
+            }
+        }
+        phrases[count] = clean + " full course";
+        count++;
+        phrases[count] = clean + " practice problems";
+        count++;
+
+        String[][] suggestions = new String[count][];
+        for (int i = 0; i < count; i++) {
+            String url = "https://www.youtube.com/results?search_query="
+                    + java.net.URLEncoder.encode(phrases[i], StandardCharsets.UTF_8);
+            suggestions[i] = new String[] {
+                    clean,
+                    "Search YouTube for this aspect of the topic.",
+                    phrases[i],
+                    url
+            };
+        }
+        return suggestions;
+    }
 }
