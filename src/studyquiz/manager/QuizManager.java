@@ -7,6 +7,7 @@ import studyquiz.exceptions.InvalidInputException;
 import studyquiz.exceptions.QuestionNotFoundException;
 import studyquiz.model.Attempt;
 import studyquiz.model.FIBQuestion;
+import studyquiz.model.FlaggedQuestion;
 import studyquiz.model.MCQQuestion;
 import studyquiz.model.OrderQuestion;
 import studyquiz.model.Question;
@@ -50,11 +51,12 @@ public class QuizManager {
     /* ================= starting a quiz ================= */
 
     /**
-     * Start a new quiz.
-     * config fields: source (AI/BANK/MATERIAL), topic, materialId,
+     * Start a new quiz. Quizzes come from the AI or from uploaded
+     * material; there is no saved-question source.
+     * config fields: source (AI/MATERIAL), topic, materialId,
      * difficulty (EASY/MEDIUM/HARD/ANY), count (5-20), timed.
-     * Throws AIServiceException for AI/MATERIAL sources when the AI
-     * cannot be used, and InvalidInputException for bad input.
+     * Throws AIServiceException when the AI cannot be used, and
+     * InvalidInputException for bad input.
      */
     public QuizSession startQuiz(User user, String source, String topic,
                                  String materialId, String difficulty, int count, boolean timed)
@@ -74,18 +76,15 @@ public class QuizManager {
             if (materialId == null || materials.findById(materialId) == null) {
                 throw new InvalidInputException("Upload a study file first.");
             }
-        } else if (topic == null || topic.trim().isEmpty()) {
-            throw new InvalidInputException("Please enter a topic.");
+        } else {
+            // Any other source falls through to AI generation.
+            if (topic == null || topic.trim().isEmpty()) {
+                throw new InvalidInputException("Please enter a topic.");
+            }
         }
 
         Question[] chosen;
-        if (cleanSource.equals("BANK")) {
-            chosen = pickFromBank(topic, cleanDifficulty, count);
-            if (chosen.length == 0) {
-                throw new InvalidInputException(
-                        "No saved questions match that topic. Try AI generation or upload your study materials.");
-            }
-        } else if (cleanSource.equals("MATERIAL")) {
+        if (cleanSource.equals("MATERIAL")) {
             StudyMaterial material = materials.findById(materialId);
             chosen = generateFromMaterial(material, cleanDifficulty, count);
         } else {
@@ -265,54 +264,6 @@ public class QuizManager {
         return attempt;
     }
 
-    /* ================= question selection ================= */
-
-    /** Pick questions from the saved bank, preferring the difficulty. */
-    private Question[] pickFromBank(String topic, String difficulty, int count) {
-        Question[] matches = bank.findByTopic(topic, 100);
-        // Difficulty filter (ANY keeps everything).
-        if (!difficulty.equals("ANY")) {
-            int kept = 0;
-            for (int i = 0; i < matches.length; i++) {
-                if (matches[i].getDifficulty().equals(difficulty)) {
-                    matches[kept] = matches[i];
-                    kept++;
-                }
-            }
-            if (kept >= count) {
-                Question[] exact = new Question[kept];
-                for (int i = 0; i < kept; i++) {
-                    exact[i] = matches[i];
-                }
-                matches = exact;
-            }
-            // else keep the wider set so the quiz still has enough questions
-        }
-        // shuffle then take the first count
-        shuffle(matches);
-        return take(matches, count);
-    }
-
-    /** Fisher-Yates shuffle on the array itself. */
-    private void shuffle(Question[] array) {
-        for (int i = array.length - 1; i > 0; i--) {
-            int j = (int) (Math.random() * (i + 1));
-            Question temp = array[i];
-            array[i] = array[j];
-            array[j] = temp;
-        }
-    }
-
-    /** First n items as a fresh exact-size array. */
-    private Question[] take(Question[] array, int n) {
-        int size = Math.min(n, array.length);
-        Question[] result = new Question[size];
-        for (int i = 0; i < size; i++) {
-            result[i] = array[i];
-        }
-        return result;
-    }
-
     /* ================= AI generation ================= */
 
     /**
@@ -448,14 +399,29 @@ public class QuizManager {
         return ai;
     }
 
-    /** Save AI-generated questions into the bank for future reuse. */
-    public int saveToBank(Question[] questions) {
-        int saved = 0;
-        for (int i = 0; i < questions.length; i++) {
-            if (bank.add(questions[i])) {
-                saved++;
-            }
+    /**
+     * Flag one question of an ACTIVE session for later review.
+     * The question text and correct answer are copied into the flag so
+     * the review works after the session is gone. Returns false when
+     * this user already flagged this question.
+     */
+    public boolean flagQuestion(FlagManager flagManager, String userId, String sessionId,
+                                String questionId) throws QuestionNotFoundException {
+        QuizSession session = findSession(sessionId);
+        if (session == null) {
+            throw new QuestionNotFoundException(
+                    "This quiz session has expired. Please start a new quiz.");
         }
-        return saved;
+        int index = session.indexOfQuestion(questionId);
+        if (index < 0) {
+            throw new QuestionNotFoundException("That question is not part of this quiz.");
+        }
+        Question question = session.getQuestion(index);
+        String flagId = "F" + System.currentTimeMillis();
+        FlaggedQuestion flag = new FlaggedQuestion(flagId,
+                userId == null ? "anon" : userId,
+                question.getId(), question.getTopic(), question.getDifficulty(),
+                question.getText(), question.correctAnswerText(), FileStore.timestamp());
+        return flagManager.add(flag);
     }
 }

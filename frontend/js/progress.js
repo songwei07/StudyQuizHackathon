@@ -61,6 +61,36 @@
     }).join('');
   }
 
+  function renderFlags(flagList) {
+    const list = $('#flags-list');
+    setLoading($('#flags-loading'), false);
+    if (!flagList || flagList.length === 0) {
+      $('#flags-empty').classList.remove('hidden');
+      return;
+    }
+    list.innerHTML = flagList.map(function (f) {
+      return '<li class="video-item" style="cursor:default">' +
+        '<span class="tile tint-amber"><span class="icon">' + iconSvg('book') + '</span></span>' +
+        '<span><strong>' + escapeHtml(f.questionText) + '</strong>' +
+        '<small>Correct answer: ' + escapeHtml(f.correctAnswer) + '</small>' +
+        '<em>' + escapeHtml(f.topic) + ' &middot; ' + escapeHtml(f.difficulty) +
+        ' &middot; flagged ' + escapeHtml(formatShortDate(f.flaggedAt)) + '</em></span>' +
+        '<button type="button" class="text-link" data-flag-id="' + escapeHtml(f.flagId) + '">Reviewed &ndash; remove</button></li>';
+    }).join('');
+    $all('#flags-list button[data-flag-id]').forEach(function (button) {
+      button.addEventListener('click', async function () {
+        try {
+          await api.removeFlag(button.dataset.flagId);
+          button.closest('li').remove();
+          if ($('#flags-list').children.length === 0) { $('#flags-empty').classList.remove('hidden'); }
+          showToast('Removed from your review list.', 'success');
+        } catch (error) {
+          showToast(error.message, 'error');
+        }
+      });
+    });
+  }
+
   try {
     const data = await api.progress();
     renderTotals(data.totals);
@@ -72,6 +102,15 @@
     showBanner($('#progress-error'), error.message, 'error');
   } finally {
     setLoading($('#progress-loading'), false);
+  }
+
+  try {
+    const flagData = await api.flags();
+    renderFlags(flagData.flags);
+  } catch (error) {
+    setLoading($('#flags-loading'), false);
+    $('#flags-empty').textContent = 'Flagged questions could not be loaded: ' + error.message;
+    $('#flags-empty').classList.remove('hidden');
   }
 
   $('#report-button').addEventListener('click', async function () {

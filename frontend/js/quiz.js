@@ -157,6 +157,7 @@
   function renderQuestion() {
     const question = session.questions[current];
     checked = false;
+    $('#flag-button').disabled = false; // each question can be flagged once
 
     $('#question-badges').innerHTML =
       '<span class="badge badge-info">' + escapeHtml(TYPE_LABELS[question.type] || question.type) + '</span>' +
@@ -358,6 +359,28 @@
     config.source = 'BANK';
     sessionStorage.setItem('studyquiz_quiz_config', JSON.stringify(config));
     window.location.reload();
+  });
+
+  // "Flag for review": remember this question so the student can review it later.
+  $('#flag-button').addEventListener('click', async function () {
+    const button = $('#flag-button');
+    if (!session || !session.questions || current >= session.questions.length) { return; }
+    const questionId = session.questions[current].id;
+    setBusy(button, true, 'Flagging...');
+    try {
+      const reply = await api.flagQuestion(session.sessionId, questionId);
+      showToast(reply.message || 'Question flagged.', 'success');
+      button.disabled = true; // one flag per question
+    } catch (error) {
+      if (error.code === 'ALREADY_FLAGGED') {
+        showToast('You already flagged this question.', 'info');
+        button.disabled = true;
+      } else {
+        showToast(error.message, 'error');
+      }
+    } finally {
+      setBusy(button, false);
+    }
   });
 
   start();

@@ -46,7 +46,6 @@
               <label for="quiz-source">Question source</label>
               <select id="quiz-source" name="source">
                 <option value="AI">Generate with AI</option>
-                <option value="BANK">Saved questions</option>
               </select>
             </div>
             <div class="form-group">
@@ -78,24 +77,35 @@
         </form>
       </section>
 
-      <!-- Saved questions and upload shortcut -->
+      <!-- Upload shortcut and learning videos -->
       <section class="panel" aria-labelledby="bank-title">
         <div class="panel-title" style="margin-bottom:0">
           <span class="tile tint-green"><span class="icon" data-icon="book"></span></span>
-          <h2 id="bank-title">Saved questions</h2>
+          <h2 id="bank-title">Quiz from your own notes</h2>
         </div>
-        <p class="setup-text">Topics already available without AI. Pick one to practise it.</p>
-        <div id="bank-topics" class="chip-grid" aria-live="polite"></div>
-
-        <hr class="divider">
+        <p class="setup-text">Upload a PDF, PowerPoint or text file. The AI reads it and writes the questions for you.</p>
 
         <div class="upload-cta">
           <span class="tile tint-lilac"><span class="icon" data-icon="upload"></span></span>
           <div>
-            <h3>Quiz from your own notes</h3>
-            <p>Upload a PDF, PowerPoint or text file. The AI reads it and writes the questions for you.</p>
+            <h3>Have a file ready?</h3>
+            <p>Your material becomes a quiz, plus suggested learning videos.</p>
           </div>
           <a href="materials.html" class="btn btn-secondary">Upload a file<span class="icon arrow" data-icon="arrow"></span></a>
+        </div>
+
+        <hr class="divider">
+
+        <!-- Learning videos for the topic typed above (YouTube SEARCH links built by Java) -->
+        <div id="topic-videos">
+          <div class="panel-title" style="margin-bottom:0">
+            <span class="tile tint-amber"><span class="icon" data-icon="play"></span></span>
+            <h2 id="topic-videos-intro">Learning videos</h2>
+          </div>
+          <p class="setup-text" id="topic-videos-hint">Type a topic above to find helpful videos.</p>
+          <div id="topic-videos-loading" class="loading hidden"><div class="spinner" aria-hidden="true"></div> Finding videos...</div>
+          <ul id="topic-videos-list" class="video-list"></ul>
+          <p id="topic-videos-error" class="page-sub hidden"></p>
         </div>
       </section>
     </div>
@@ -109,6 +119,7 @@
   <script src="js/ui.js"></script>
   <script src="js/layout.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/videos.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/study-quiz.js"></script>
 </body>

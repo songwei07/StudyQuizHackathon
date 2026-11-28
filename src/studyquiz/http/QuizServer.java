@@ -13,6 +13,7 @@ import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
 import studyquiz.ai.AIHelper;
+import studyquiz.manager.FlagManager;
 import studyquiz.manager.MaterialManager;
 import studyquiz.manager.ProgressManager;
 import studyquiz.manager.QuestionBank;
@@ -54,8 +55,8 @@ public class QuizServer {
     private HttpServer server;
 
     public QuizServer(UserManager users, QuestionBank bank, ProgressManager progress,
-                      MaterialManager materials, QuizManager quizzes) {
-        this.router = new ApiRouter(users, bank, progress, materials, quizzes);
+                      MaterialManager materials, QuizManager quizzes, FlagManager flags) {
+        this.router = new ApiRouter(users, bank, progress, materials, quizzes, flags);
     }
 
     /** Start the server on the given port. */

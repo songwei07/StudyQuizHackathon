@@ -9,12 +9,14 @@ import studyquiz.exceptions.InvalidInputException;
 import studyquiz.exceptions.LoginFailedException;
 import studyquiz.exceptions.QuestionNotFoundException;
 import studyquiz.exceptions.UnsupportedFileException;
+import studyquiz.manager.FlagManager;
 import studyquiz.manager.MaterialManager;
 import studyquiz.manager.ProgressManager;
 import studyquiz.manager.QuestionBank;
 import studyquiz.manager.QuizManager;
 import studyquiz.manager.UserManager;
 import studyquiz.model.Attempt;
+import studyquiz.model.FlaggedQuestion;
 import studyquiz.model.MCQQuestion;
 import studyquiz.model.Question;
 import studyquiz.model.QuizSession;
@@ -39,14 +41,16 @@ public class ApiRouter {
     private final ProgressManager progress;
     private final MaterialManager materials;
     private final QuizManager quizzes;
+    private final FlagManager flags;
 
     public ApiRouter(UserManager users, QuestionBank bank, ProgressManager progress,
-                     MaterialManager materials, QuizManager quizzes) {
+                     MaterialManager materials, QuizManager quizzes, FlagManager flags) {
         this.users = users;
         this.bank = bank;
         this.progress = progress;
         this.materials = materials;
         this.quizzes = quizzes;
+        this.flags = flags;
     }
 
     /**
@@ -68,14 +72,18 @@ public class ApiRouter {
                 return login(body, headers);
             case "GET /api/dashboard":
                 return dashboard(currentUser(headers));
-            case "GET /api/questions/topics":
-                return topics();
             case "POST /api/quiz/start":
                 return quizStart(currentUser(headers), body);
             case "POST /api/quiz/answer":
                 return quizAnswer(currentUser(headers), body);
+            case "POST /api/quiz/flag":
+                return quizFlag(currentUser(headers), body);
             case "POST /api/quiz/finish":
                 return quizFinish(currentUser(headers), body);
+            case "GET /api/flags":
+                return flagsJson(currentUser(headers));
+            case "POST /api/flags/remove":
+                return flagRemove(currentUser(headers), body);
             case "GET /api/progress":
                 return progressJson(currentUser(headers));
             case "GET /api/leaderboard":
@@ -353,6 +361,61 @@ public class ApiRouter {
         }
         json.append("]}");
         return json.toString();
+    }
+
+    /* ---------- flags (review later) ---------- */
+
+    /**
+     * Flag one question of the running quiz for later review.
+     * The correct answer is stored only WITH the flag; it is never sent
+     * to the browser before the answer is checked.
+     */
+    private String quizFlag(User user, String body) throws ApiException {
+        String sessionId = Json.textOf(body, "sessionId");
+        String questionId = Json.textOf(body, "questionId");
+        String userId = user == null ? "anon" : user.getUserId();
+        try {
+            boolean added = quizzes.flagQuestion(flags, userId, sessionId, questionId);
+            if (!added) {
+                throw new ApiException(400, "You already flagged this question.", "ALREADY_FLAGGED");
+            }
+            return "{\"flagged\":true,\"message\":\""
+                    + Json.escape("Question flagged. Review it on your progress page.") + "\"}";
+        } catch (QuestionNotFoundException error) {
+            throw new ApiException(404, error.getMessage(), "QUESTION_NOT_FOUND");
+        }
+    }
+
+    /** All flags of this user, newest first, for the review list. */
+    private String flagsJson(User user) {
+        String id = user == null ? "" : user.getUserId();
+        FlaggedQuestion[] mine = flags.flagsOf(id);
+        StringBuilder json = new StringBuilder("{\"flags\":[");
+        for (int i = 0; i < mine.length; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"flagId\":\"").append(Json.escape(mine[i].getFlagId()))
+                    .append("\",\"questionId\":\"").append(Json.escape(mine[i].getQuestionId()))
+                    .append("\",\"topic\":\"").append(Json.escape(mine[i].getTopic()))
+                    .append("\",\"difficulty\":\"").append(Json.escape(mine[i].getDifficulty()))
+                    .append("\",\"questionText\":\"").append(Json.escape(mine[i].getQuestionText()))
+                    .append("\",\"correctAnswer\":\"").append(Json.escape(mine[i].getCorrectAnswer()))
+                    .append("\",\"flaggedAt\":\"").append(Json.escape(mine[i].getFlaggedAt()))
+                    .append("\"}");
+        }
+        json.append("],\"count\":").append(mine.length).append("}");
+        return json.toString();
+    }
+
+    /** Remove one reviewed flag. */
+    private String flagRemove(User user, String body) throws ApiException {
+        String flagId = Json.textOf(body, "flagId");
+        String userId = user == null ? "" : user.getUserId();
+        if (flags.remove(userId, flagId)) {
+            return "{\"removed\":true}";
+        }
+        throw new ApiException(404, "That flagged question was not found.", "FLAG_NOT_FOUND");
     }
 
     /* ---------- quiz ---------- */

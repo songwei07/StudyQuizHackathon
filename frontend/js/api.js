@@ -66,6 +66,15 @@
         {sessionId}
         -> {topic, difficulty, total, correct, accuracy, secondsTaken, pointsEarned,
             countsForLeaderboard, message}
+   POST /api/quiz/flag
+        {sessionId, questionId}   (while the quiz is running)
+        -> {flagged, message}     (code ALREADY_FLAGGED when flagged twice)
+        Saves this question in the student's review list (data/flagged.txt).
+   GET  /api/flags
+        -> {flags:[{flagId, questionId, topic, difficulty, questionText, correctAnswer, flaggedAt}], count}
+   POST /api/flags/remove
+        {flagId}
+        -> {removed}
    GET  /api/progress
         -> {totals:{quizzes, questionsAnswered, correct, incorrect, accuracy,
                     avgSecondsPerQuestion, studySeconds},
@@ -139,6 +148,11 @@ const api = {
     return apiRequest('POST', '/api/quiz/answer', { sessionId: sessionId, questionId: questionId, answer: answer });
   },
   finishQuiz: function (sessionId) { return apiRequest('POST', '/api/quiz/finish', { sessionId: sessionId }); },
+  flagQuestion: function (sessionId, questionId) {
+    return apiRequest('POST', '/api/quiz/flag', { sessionId: sessionId, questionId: questionId });
+  },
+  flags: function () { return apiRequest('GET', '/api/flags'); },
+  removeFlag: function (flagId) { return apiRequest('POST', '/api/flags/remove', { flagId: flagId }); },
 
   progress: function () { return apiRequest('GET', '/api/progress'); },
   leaderboard: function () { return apiRequest('GET', '/api/leaderboard'); },

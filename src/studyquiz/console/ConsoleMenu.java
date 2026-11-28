@@ -9,9 +9,9 @@ import studyquiz.exceptions.InvalidInputException;
 import studyquiz.exceptions.LoginFailedException;
 import studyquiz.exceptions.QuestionNotFoundException;
 import studyquiz.exceptions.UnsupportedFileException;
+import studyquiz.manager.FlagManager;
 import studyquiz.manager.MaterialManager;
 import studyquiz.manager.ProgressManager;
-import studyquiz.manager.QuestionBank;
 import studyquiz.manager.QuizManager;
 import studyquiz.manager.UserManager;
 import studyquiz.model.Attempt;
@@ -24,31 +24,32 @@ import studyquiz.model.User;
  * ConsoleMenu.java
  * The Scanner-based text menu (assignment requirement). It is a fully
  * working second interface to the SAME business logic the website uses:
- * UserManager, QuestionBank, QuizManager, ProgressManager and
- * MaterialManager. Nothing is duplicated - only the input/output differs.
+ * UserManager, QuizManager, ProgressManager, MaterialManager and
+ * FlagManager. Nothing is duplicated - only the input/output differs.
  */
 public class ConsoleMenu {
 
     private final Scanner scanner;
     private final UserManager users;
-    private final QuestionBank bank;
     private final QuizManager quizzes;
     private final ProgressManager progress;
     private final MaterialManager materials;
     private final AIHelper ai;
+    private final FlagManager flags;
 
     /** The user currently "logged in" in this console session. */
     private User currentUser;
 
-    public ConsoleMenu(UserManager users, QuestionBank bank, QuizManager quizzes,
-                       ProgressManager progress, MaterialManager materials, AIHelper ai) {
+    public ConsoleMenu(UserManager users, QuizManager quizzes,
+                       ProgressManager progress, MaterialManager materials, AIHelper ai,
+                       FlagManager flags) {
         this.scanner = new Scanner(System.in);
         this.users = users;
-        this.bank = bank;
         this.quizzes = quizzes;
         this.progress = progress;
         this.materials = materials;
         this.ai = ai;
+        this.flags = flags;
         this.currentUser = null;
     }
 
@@ -63,11 +64,11 @@ public class ConsoleMenu {
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1": playQuiz(); break;
-                case "2": showBankTopics(); break;
-                case "3": currentUser = register(); break;
-                case "4": currentUser = login(); break;
-                case "5": if (confirmLogout()) { currentUser = null; } break;
-                case "6": showMyProgress(); break;
+                case "2": currentUser = register(); break;
+                case "3": currentUser = login(); break;
+                case "4": if (confirmLogout()) { currentUser = null; } break;
+                case "5": showMyProgress(); break;
+                case "6": showFlagged(); break;
                 case "7": showLeaderboard(); break;
                 case "8": uploadMaterial(); break;
                 case "0":
@@ -83,12 +84,12 @@ public class ConsoleMenu {
     private void printMenu() {
         System.out.println();
         System.out.println("------------ MENU ------------");
-        System.out.println("1. Play a quiz");
-        System.out.println("2. List saved question topics");
-        System.out.println("3. Create an account");
-        System.out.println("4. Log in");
-        System.out.println("5. Log out");
-        System.out.println("6. Show my progress");
+        System.out.println("1. Play a quiz (AI or my material)");
+        System.out.println("2. Create an account");
+        System.out.println("3. Log in");
+        System.out.println("4. Log out");
+        System.out.println("5. Show my progress");
+        System.out.println("6. Review my flagged questions");
         System.out.println("7. Show leaderboard");
         System.out.println("8. Upload study material (file path)");
         System.out.println("0. Exit console menu");
@@ -126,25 +127,40 @@ public class ConsoleMenu {
 
     /* ---------- quiz ---------- */
 
+    /** Ask for a difficulty (EASY/MEDIUM/HARD/ANY); never crashes on bad input. */
+    private String readDifficulty() {
+        while (true) {
+            System.out.println("Difficulty: 1 = any, 2 = easy, 3 = medium, 4 = hard");
+            int choice = readInt("Difficulty: ", 1, 4);
+            if (choice == 1) { return "ANY"; }
+            if (choice == 2) { return "EASY"; }
+            if (choice == 3) { return "MEDIUM"; }
+            return "HARD";
+        }
+    }
+
+    /** Ask whether the quiz is timed (60 seconds per question). */
+    private boolean readTimed() {
+        System.out.println("Timed quiz (60 seconds per question)? 1 = no, 2 = yes");
+        return readInt("Timed: ", 1, 2) == 2;
+    }
+
     /** Play one whole quiz in the console. */
     private void playQuiz() {
         User player = ensureUser();
-        System.out.println("Question source: 1 = saved questions, 2 = AI, 3 = my material");
-        int sourceChoice = readInt("Source: ", 1, 3);
+        System.out.println("Question source: 1 = AI topic, 2 = my material");
+        int sourceChoice = readInt("Source: ", 1, 2);
+        String difficulty = readDifficulty();
+        boolean timed = readTimed();
+        int defaultCount = 5;
 
         try {
             QuizSession session;
             if (sourceChoice == 1) {
-                String topic = readLine("Topic (e.g. Java OOP): ");
-                if (bank.findByTopic(topic, 100).length == 0) {
-                    System.out.println("No saved questions match that topic.");
-                    return;
-                }
-                session = quizzes.startQuiz(player, "BANK", topic, null, "ANY", 5, false);
-            } else if (sourceChoice == 2) {
                 String topic = readLine("Topic for the AI (e.g. Trigonometric Identities): ");
                 int count = readInt("How many questions (5-20): ", 5, 20);
-                session = quizzes.startQuiz(player, "AI", topic, null, "ANY", count, false);
+                session = quizzes.startQuiz(player, "AI", topic, null,
+                        difficulty, count, timed);
             } else {
                 StudyMaterial[] mine = materials.materialsOf(userIdOf(player));
                 if (mine.length == 0) {
@@ -157,12 +173,12 @@ public class ConsoleMenu {
                 }
                 int pick = readInt("Which material: ", 1, mine.length);
                 session = quizzes.startQuiz(player, "MATERIAL", null,
-                        mine[pick - 1].getMaterialId(), "ANY", 5, false);
+                        mine[pick - 1].getMaterialId(), difficulty, defaultCount, timed);
             }
 
             // Question loop
             for (int i = 0; i < session.getQuestionCount(); i++) {
-                askOneQuestion(session, i);
+                askOneQuestion(player, session, i);
             }
 
             // Finish
@@ -178,7 +194,7 @@ public class ConsoleMenu {
         } catch (AIServiceException error) {
             // AI down: keep the app alive, show the fallback message.
             System.out.println("AI FALLBACK: " + error.getMessage());
-            System.out.println("Try the saved questions (option 1) instead.");
+            System.out.println("You can upload study material and quiz from that instead (option 8 + 1).");
         } catch (QuestionNotFoundException error) {
             // The session expired between questions; the quiz is over.
             System.out.println("Quiz problem: " + error.getMessage());
@@ -188,7 +204,7 @@ public class ConsoleMenu {
     }
 
     /** Show and check ONE question of the session. */
-    private void askOneQuestion(QuizSession session, int index) {
+    private void askOneQuestion(User player, QuizSession session, int index) {
         Question question = session.getQuestion(index);
         System.out.println();
         System.out.println("Question " + (index + 1) + " of " + session.getQuestionCount()
@@ -212,7 +228,11 @@ public class ConsoleMenu {
         }
         System.out.println(question.getInstructions());
 
-        String answer = readLine("Your answer: ");
+        String answer = readLine("Your answer (or type F to flag this question for review): ");
+        if (answer.equalsIgnoreCase("F")) {
+            flagCurrent(player, session.getSessionId(), question.getId());
+            return;
+        }
         try {
             QuizManager.AnswerResult result =
                     quizzes.checkAnswer(currentUser(), session.getSessionId(),
@@ -231,17 +251,47 @@ public class ConsoleMenu {
         }
     }
 
-    /* ---------- bank ---------- */
+    /** Flag the current question so the student can review it later. */
+    private void flagCurrent(User player, String sessionId, String questionId) {
+        try {
+            boolean added = quizzes.flagQuestion(flags, userIdOf(player), sessionId, questionId);
+            System.out.println(added
+                    ? "Flagged. Review it later with menu option 6."
+                    : "You already flagged this question.");
+        } catch (QuestionNotFoundException error) {
+            System.out.println(error.getMessage());
+        }
+    }
 
-    private void showBankTopics() {
-        String[][] list = bank.topicList();
-        if (list[0].length == 0) {
-            System.out.println("The question bank is empty.");
+    /** List this user's flagged questions for review (with correct answers). */
+    private void showFlagged() {
+        User user = currentUser;
+        if (user == null) {
+            System.out.println("Log in first (option 3) to see your flagged questions.");
             return;
         }
-        System.out.println("Saved topics:");
-        for (int i = 0; i < list[0].length; i++) {
-            System.out.println("  " + list[0][i] + " (" + list[1][i] + " questions)");
+        studyquiz.model.FlaggedQuestion[] mine = flags.flagsOf(user.getUserId());
+        if (mine.length == 0) {
+            System.out.println("No flagged questions. Type F during a quiz to flag one.");
+            return;
+        }
+        System.out.println("Your flagged questions (" + mine.length + "):");
+        for (int i = 0; i < mine.length; i++) {
+            System.out.println();
+            System.out.println((i + 1) + ". [" + mine[i].getTopic() + " / "
+                    + mine[i].getDifficulty() + "] flagged at " + mine[i].getFlaggedAt());
+            System.out.println("   " + mine[i].getQuestionText());
+            System.out.println("   Correct answer: " + mine[i].getCorrectAnswer());
+        }
+        String removeId = readLine("Type a number to remove it from the list (or Enter to keep all): ");
+        try {
+            int pick = Integer.parseInt(removeId);
+            if (pick >= 1 && pick <= mine.length) {
+                flags.remove(user.getUserId(), mine[pick - 1].getFlagId());
+                System.out.println("Removed from your review list.");
+            }
+        } catch (NumberFormatException error) {
+            // empty or invalid input keeps all flags
         }
     }
 
