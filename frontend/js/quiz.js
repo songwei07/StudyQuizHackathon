@@ -340,6 +340,8 @@
       $('#quiz-card').classList.remove('hidden');
       renderQuestion();
       startTimer();
+      // Bonus section under the quiz card: YouTube search links for this topic.
+      loadTopicVideos('topic-videos', session.topic);
     } catch (error) {
       setLoading($('#quiz-loading'), false);
       if (error.code === 'AI_UNAVAILABLE') {

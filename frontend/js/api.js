@@ -144,6 +144,7 @@ const api = {
   leaderboard: function () { return apiRequest('GET', '/api/leaderboard'); },
   uploadMaterial: function (file) { return apiRequest('POST', '/api/materials/upload', file); },
   videoSuggestions: function (materialId) { return apiRequest('POST', '/api/materials/videos', { materialId: materialId }); },
+  topicVideos: function (topic) { return apiRequest('POST', '/api/videos/topic', { topic: topic }); },
   materials: function () { return apiRequest('GET', '/api/materials'); },
   progressReport: function () { return apiRequest('GET', '/api/report/progress'); }
 };

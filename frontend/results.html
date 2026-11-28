@@ -47,6 +47,14 @@
         <button type="button" id="guest-signup-button" class="text-link">Sign up free<span class="icon" data-icon="arrow"></span></button>
       </div>
     </section>
+
+    <!-- Learning videos for the quiz topic (YouTube SEARCH links built by Java) -->
+    <section id="topic-videos" class="panel result-card hidden" aria-labelledby="topic-videos-intro">
+      <h2 id="topic-videos-intro" style="margin-top:0;font-size:22px">Learning videos</h2>
+      <div id="topic-videos-loading" class="loading hidden"><div class="spinner" aria-hidden="true"></div> Finding videos...</div>
+      <ul id="topic-videos-list" class="video-list"></ul>
+      <p id="topic-videos-error" class="page-sub hidden"></p>
+    </section>
   </main>
 
   <div id="site-footer"></div>
@@ -57,6 +65,7 @@
   <script src="js/ui.js"></script>
   <script src="js/layout.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/videos.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/results.js"></script>
 </body>

@@ -30,4 +30,7 @@
       openAuthDialog('signup', 'Sign up to earn points and join the leaderboard.');
     });
   }
+
+  // Bonus section under the result card: YouTube search links for this topic.
+  loadTopicVideos('topic-videos', result.topic);
 })();
