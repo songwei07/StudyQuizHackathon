@@ -51,6 +51,8 @@
   function renderStreak(streak) {
     $('#streak-count').textContent = streak;
     $('#streak-plural').textContent = streak === 1 ? '' : 's';
+    // A streak of 0 shows a dim flame; any streak lights it up.
+    $('.streak-panel').classList.toggle('is-idle', !streak);
   }
 
   /* ---------- recommendations ---------- */

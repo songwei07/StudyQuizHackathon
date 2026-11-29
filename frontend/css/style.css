@@ -717,14 +717,18 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px); 
 .podium-box.h-1 .podium-rank { color: var(--lime); font-size: 26px; }
 .podium-col.empty { visibility: hidden; }
 
-/* ---------- streak panel (clean: flame + days in a row) ---------- */
-.streak-panel .head { display: flex; align-items: center; justify-content: space-between; }
-.streak-panel .head .icon { width: 20px; height: 20px; color: #e08a4a; }
-.streak-flame { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 24px; }
-.streak-flame .flame { display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 16px; background: #2b1d12; border: 1px solid #4a3517; flex-shrink: 0; }
-.streak-flame .flame .icon { width: 30px; height: 30px; color: #e08a4a; }
-.streak-count { font-family: var(--font-mono); font-size: 44px; font-weight: 500; color: #e08a4a; line-height: 1; }
-.streak-caption { margin-top: 10px; text-align: center; font-size: 13px; color: var(--muted); }
+/* ---------- streak panel: flame tile + day count ---------- */
+.streak-panel { padding: 24px; }
+.streak-panel h2 { font-size: 16px; font-weight: 600; }
+.streak-body { display: flex; align-items: center; gap: 16px; margin-top: 20px; }
+.streak-flame { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; flex-shrink: 0; border-radius: 16px; background: #2b1d12; border: 1px solid #4a3517; color: #e08a4a; }
+.streak-flame .icon { width: 28px; height: 28px; }
+.streak-figure { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.streak-count { font-family: var(--font-mono); font-size: 40px; font-weight: 500; line-height: 1; color: #e08a4a; font-variant-numeric: tabular-nums; }
+.streak-caption { font-size: 13px; color: var(--muted); }
+/* no streak yet: a dim flame instead of a glowing "0" */
+.streak-panel.is-idle .streak-flame { background: var(--bg-2); border-color: var(--line); color: var(--soft); }
+.streak-panel.is-idle .streak-count { color: var(--muted); }
 
 /* ---------- video cards ---------- */
 .video-list { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }

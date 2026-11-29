@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQuiz - Overview</title>
-  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
   <div id="site-header"></div>
@@ -71,13 +71,15 @@
 
         <aside class="dash-side" aria-label="Streak and account">
           <!-- Learning streak -->
-          <section class="panel streak-panel" aria-labelledby="streak-title">
-            <div class="head"><h2 id="streak-title">Learning streak</h2><span class="icon" data-icon="flame"></span></div>
-            <div class="streak-flame">
-              <span class="flame"><span class="icon" data-icon="flame"></span></span>
-              <span class="streak-count" id="streak-count">0</span>
+          <section class="panel streak-panel is-idle" aria-labelledby="streak-title">
+            <h2 id="streak-title">Learning streak</h2>
+            <div class="streak-body">
+              <span class="streak-flame"><span class="icon" data-icon="flame"></span></span>
+              <div class="streak-figure">
+                <span class="streak-count" id="streak-count">0</span>
+                <span class="streak-caption">day<span id="streak-plural">s</span> in a row</span>
+              </div>
             </div>
-            <p class="streak-caption">day<span id="streak-plural">s</span> in a row</p>
           </section>
 
           <div id="guest-note" class="side-note hidden">
