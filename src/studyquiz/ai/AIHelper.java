@@ -39,17 +39,33 @@ public class AIHelper {
     public static final String AI_LOG = "ai_log.txt";
 
     /**
-     * The AI endpoint: Google Gemini (free tier), the API key is passed
-     * as a URL parameter. gemini-3.8-flash is the current free flash model.
+     * Gemini base endpoint (free tier); the model name goes in the middle
+     * and the API key is passed as a URL parameter.
      */
-    private static final String API_URL =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=";
+    private static final String BASE_URL =
+            "https://generativelanguage.googleapis.com/v1beta/models/";
+
+    /**
+     * Model fallback chain: ask() tries each in turn. The first is the
+     * current flash model; the rest are alternates for when one is
+     * overloaded (503) or retired for new keys (404).
+     */
+    private static final String[] MODELS = {
+            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+            "gemini-3-flash-preview"
+    };
 
     /** Max characters of a material text sent to the AI (keeps requests small). */
     private static final int MAX_PROMPT_CHARS = 12000;
 
     /** Short timeout so the app never hangs when the internet is down. */
     private static final int TIMEOUT_MS = 30000;
+
+    /** Pause between retry rounds (free-tier 503s clear within seconds). */
+    private static final long RETRY_PAUSE_MS = 8000;
 
     /** The API key, loaded once from config.txt. */
     private final String apiKey;
@@ -98,9 +114,11 @@ public class AIHelper {
 
     /**
      * Send one prompt to the AI and return its answer text.
-     * Throws AIServiceException when the key is missing, the connection
-     * fails, or the API answers with an error. Callers catch it and show
-     * a fallback message - the app keeps running.
+     * Tries each model in the fallback chain in turn: when the busy one
+     * is overloaded (503) or retired (404), the next is tried, and a
+     * busy model is retried once after a short pause.
+     * Throws AIServiceException when every model failed. Callers catch
+     * it and show a fallback message - the app keeps running.
      */
     public String ask(String prompt) throws AIServiceException {
         if (!hasApiKey()) {
@@ -113,10 +131,42 @@ public class AIHelper {
         }
 
         String body = buildRequestBody(prompt);
+        String lastProblem = null;
+
+        // Round 1: every model once. Round 2: retry the busy ones once
+        // after a pause (free-tier 503s often clear within seconds).
+        for (int round = 0; round < 2; round++) {
+            for (int m = 0; m < MODELS.length; m++) {
+                try {
+                    String answer = callModel(MODELS[m], body);
+                    if (answer != null) {
+                        logReply(prompt, answer);
+                        return answer;
+                    }
+                } catch (AIServiceException error) {
+                    lastProblem = error.getMessage();
+                    // only auth errors (401/403) kill the service for good
+                    if (error.getMessage().indexOf("401") >= 0
+                            || error.getMessage().indexOf("403") >= 0) {
+                        markUnavailable();
+                        throw error;
+                    }
+                }
+            }
+            if (round == 0) {
+                sleepQuietly(RETRY_PAUSE_MS);
+            }
+        }
+        throw new AIServiceException("The AI service is busy right now ("
+                + (lastProblem == null ? "no model answered" : lastProblem)
+                + "). Try again in a minute.");
+    }
+
+    /** Call one Gemini model; returns the answer text or throws. */
+    private String callModel(String model, String body) throws AIServiceException {
         HttpURLConnection connection = null;
         try {
-            // Gemini takes the key as a URL parameter, not a header.
-            URL url = new URL(API_URL + apiKey);
+            URL url = new URL(BASE_URL + model + ":generateContent?key=" + apiKey);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
@@ -134,32 +184,26 @@ public class AIHelper {
                     : connection.getErrorStream());
 
             if (status < 200 || status >= 300) {
-                // 401/403: the key itself is broken -> stay unavailable.
-                // 429/503: rate limit or overload -> temporary, keep retrying.
-                if (status == 401 || status == 403) {
-                    markUnavailable();
-                }
-                throw new AIServiceException("The AI API returned error " + status + "."
-                        + (status == 429 || status == 503
-                            ? " The free tier is busy; try again in a minute." : ""));
+                throw new AIServiceException("model " + model
+                        + " returned error " + status);
             }
-
-            String answer = extractAnswer(response);
-            if (answer == null || answer.trim().isEmpty()) {
-                markUnavailable();
-                throw new AIServiceException("The AI API returned an empty answer.");
-            }
-            answer = answer.trim();
-            logReply(prompt, answer);
-            return answer;
+            return extractAnswer(response);
         } catch (IOException error) {
-            markUnavailable();
             throw new AIServiceException(
-                    "Could not reach the AI service (connection problem).", error);
+                    "model " + model + " could not be reached", null);
         } finally {
             if (connection != null) {
                 connection.disconnect();
             }
+        }
+    }
+
+    /** Small pause between retry rounds; never crashes on interrupt. */
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
         }
     }
 
