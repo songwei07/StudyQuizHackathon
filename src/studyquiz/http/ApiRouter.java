@@ -732,8 +732,10 @@ public class ApiRouter {
                 }
                 json.append("{\"concept\":\"").append(Json.escape(suggestions[i][0]))
                         .append("\",\"why\":\"").append(Json.escape(suggestions[i][1]))
-                        .append("\",\"query\":\"").append(Json.escape(suggestions[i][2]))
-                        .append("\",\"searchUrl\":\"").append(Json.escape(suggestions[i][3]))
+                        .append("\",\"title\":\"").append(Json.escape(suggestions[i][2]))
+                        .append("\",\"watchUrl\":\"").append(Json.escape(suggestions[i][3]))
+                        .append("\",\"thumbnailUrl\":\"").append(Json.escape(suggestions[i][4]))
+                        .append("\",\"channel\":\"").append(Json.escape(suggestions[i][5]))
                         .append("\"}");
             }
             json.append("]}");
@@ -770,8 +772,10 @@ public class ApiRouter {
             }
             json.append("{\"concept\":\"").append(Json.escape(suggestions[i][0]))
                     .append("\",\"why\":\"").append(Json.escape(suggestions[i][1]))
-                    .append("\",\"query\":\"").append(Json.escape(suggestions[i][2]))
-                    .append("\",\"searchUrl\":\"").append(Json.escape(suggestions[i][3]))
+                    .append("\",\"title\":\"").append(Json.escape(suggestions[i][2]))
+                    .append("\",\"watchUrl\":\"").append(Json.escape(suggestions[i][3]))
+                    .append("\",\"thumbnailUrl\":\"").append(Json.escape(suggestions[i][4]))
+                    .append("\",\"channel\":\"").append(Json.escape(suggestions[i][5]))
                     .append("\"}");
         }
         json.append("]}");

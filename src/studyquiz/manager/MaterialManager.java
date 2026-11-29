@@ -348,7 +348,9 @@ public class MaterialManager {
 
         String reply = ai.ask(prompt);
 
-        // Parse the reply lines into [concept, why, query, searchUrl] rows.
+        // Parse the reply lines into concepts, then resolve each concept
+        // to a REAL YouTube video (id, title, thumbnail) via YouTubeSearch,
+        // so every card opens an actual video, not a search page.
         String[] lines = reply.split("\n");
         String[][] suggestions = new String[5][];
         int count = 0;
@@ -358,19 +360,26 @@ public class MaterialManager {
                 continue;
             }
             String[] parts = line.split("\\|");
-            if (parts.length < 3) {
+            if (parts.length < 2) {
                 continue;
             }
             String concept = parts[0].trim();
             String why = parts[1].trim();
-            String query = parts[2].trim();
-            String url = "https://www.youtube.com/results?search_query="
-                    + java.net.URLEncoder.encode(query, StandardCharsets.UTF_8);
-            suggestions[count] = new String[] { concept, why, query, url };
+            String query = parts.length >= 3 ? parts[2].trim() : concept + " tutorial";
+
+            studyquiz.util.YouTubeSearch.Video video =
+                    studyquiz.util.YouTubeSearch.firstResult(query);
+            if (video == null) {
+                continue; // no real video found: skip instead of a dead link
+            }
+            suggestions[count] = new String[] {
+                    concept, why, video.title, video.watchUrl(),
+                    video.thumbnailUrl(), video.channel
+            };
             count++;
         }
         if (count == 0) {
-            throw new AIServiceException("The AI answer could not be understood.");
+            throw new AIServiceException("No videos could be found for this material.");
         }
         String[][] exact = new String[count][];
         for (int i = 0; i < count; i++) {
@@ -398,41 +407,27 @@ public class MaterialManager {
             throw new IllegalArgumentException("Please enter a topic first.");
         }
 
-        // Split the topic into keyword phrases. "Java OOP" also suggests
-        // each word separately, so longer topics get useful sub-searches.
-        String[] words = clean.split("\\s+");
-        String[] phrases = new String[6];
-        int count = 0;
-        phrases[count] = clean + " explained for beginners";
-        count++;
-        phrases[count] = clean + " tutorial";
-        count++;
-        if (words.length >= 2) {
-            // sub-keywords of a multi-word topic, e.g. "OOP", "Java"
-            for (int i = 0; i < words.length && count < phrases.length; i++) {
-                String word = words[i].trim();
-                if (word.length() >= 3) {
-                    phrases[count] = word + " explained";
-                    count++;
-                }
-            }
+        // Search YouTube for the topic (and a tutorial variant when the
+        // plain topic finds nothing) and return the real videos:
+        // rows of [concept, why, title, watchUrl, thumbnailUrl, channel]
+        studyquiz.util.YouTubeSearch.Video[] videos =
+                studyquiz.util.YouTubeSearch.search(clean + " tutorial");
+        if (videos.length == 0) {
+            videos = studyquiz.util.YouTubeSearch.search(clean + " explained");
         }
-        phrases[count] = clean + " full course";
-        count++;
-        phrases[count] = clean + " practice problems";
-        count++;
 
-        String[][] suggestions = new String[count][];
-        for (int i = 0; i < count; i++) {
-            String url = "https://www.youtube.com/results?search_query="
-                    + java.net.URLEncoder.encode(phrases[i], StandardCharsets.UTF_8);
+        String[][] suggestions = new String[videos.length][];
+        for (int i = 0; i < videos.length; i++) {
             suggestions[i] = new String[] {
                     clean,
-                    "Search YouTube for this aspect of the topic.",
-                    phrases[i],
-                    url
+                    "A video about this topic.",
+                    videos[i].title,
+                    videos[i].watchUrl(),
+                    videos[i].thumbnailUrl(),
+                    videos[i].channel
             };
         }
         return suggestions;
     }
+
 }

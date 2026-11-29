@@ -31,18 +31,17 @@
     setLoading($('#video-loading'), true);
     try {
       const data = await api.videoSuggestions(material.materialId);
-      list.innerHTML = (data.suggestions || []).map(function (s, index) {
+      list.innerHTML = (data.suggestions || []).map(function (s) {
         return '<li class="video-card">' +
-          '<div class="video-thumb">' +
-            '<img src="' + thumbnailFor(s.query, index) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
-            '<span class="video-duration">' + durationFor(index) + '</span>' +
+          '<a class="video-thumb" href="' + escapeHtml(s.watchUrl) + '" target="_blank" rel="noopener noreferrer">' +
+            '<img src="' + escapeHtml(s.thumbnailUrl) + '" alt="' + escapeHtml(s.title) + '" loading="lazy" onerror="this.style.display=\'none\'">' +
             '<span class="video-play"><span class="icon">' + iconSvg('play') + '</span></span>' +
-          '</div>' +
+          '</a>' +
           '<div class="video-info">' +
-            '<strong class="video-title">' + escapeHtml(s.concept) + '</strong>' +
+            '<strong class="video-title">' + escapeHtml(s.title) + '</strong>' +
+            '<small class="video-channel">' + escapeHtml(s.channel) + '</small>' +
             '<small class="video-why">' + escapeHtml(s.why) + '</small>' +
-            '<em class="video-query">Search: ' + escapeHtml(s.query) + '</em>' +
-            '<a class="btn btn-secondary btn-sm video-watch" href="' + escapeHtml(s.searchUrl) +
+            '<a class="btn btn-secondary btn-sm video-watch" href="' + escapeHtml(s.watchUrl) +
               '" target="_blank" rel="noopener noreferrer">Watch on YouTube' +
               '<span class="icon arrow" data-icon="arrow"></span></a>' +
           '</div>' +

@@ -38,17 +38,16 @@ async function loadTopicVideos(rootId, topic) {
 
     list.innerHTML = suggestions.map(function (s, index) {
       return '<li class="video-card">' +
-        '<div class="video-thumb">' +
-          '<img src="' + thumbnailFor(s.query, index) + '" alt="" loading="lazy" ' +
+        '<a class="video-thumb" href="' + escapeHtml(s.watchUrl) + '" target="_blank" rel="noopener noreferrer">' +
+          '<img src="' + escapeHtml(s.thumbnailUrl) + '" alt="' + escapeHtml(s.title) + '" loading="lazy" ' +
             'onerror="this.style.display=\'none\'">' +
-          '<span class="video-duration">' + durationFor(index) + '</span>' +
           '<span class="video-play"><span class="icon">' + iconSvg('play') + '</span></span>' +
-        '</div>' +
+        '</a>' +
         '<div class="video-info">' +
-          '<strong class="video-title">' + escapeHtml(s.concept) + '</strong>' +
+          '<strong class="video-title">' + escapeHtml(s.title) + '</strong>' +
+          '<small class="video-channel">' + escapeHtml(s.channel) + '</small>' +
           '<small class="video-why">' + escapeHtml(s.why) + '</small>' +
-          '<em class="video-query">Search: ' + escapeHtml(s.query) + '</em>' +
-          '<a class="btn btn-secondary btn-sm video-watch" href="' + escapeHtml(s.searchUrl) +
+          '<a class="btn btn-secondary btn-sm video-watch" href="' + escapeHtml(s.watchUrl) +
             '" target="_blank" rel="noopener noreferrer">Watch on YouTube' +
             '<span class="icon arrow" data-icon="arrow"></span></a>' +
         '</div>' +
@@ -66,18 +65,4 @@ async function loadTopicVideos(rootId, topic) {
   }
 }
 
-/**
- * Thumbnail URL for one suggestion. YouTube hosts a placeholder
- * preview image for search queries; we vary the id so the cards
- * do not all show the same frame.
- */
-function thumbnailFor(query, index) {
-  const seed = encodeURIComponent(query).replace(/%/g, '').slice(0, 12) + index;
-  return 'https://i.ytimg.com/vi/' + seed + '/mqdefault.jpg';
-}
 
-/** Friendly duration label; search links carry no real duration. */
-function durationFor(index) {
-  const durations = ['4:32', '8:15', '6:47', '11:03', '5:28', '7:41'];
-  return durations[index % durations.length];
-}
