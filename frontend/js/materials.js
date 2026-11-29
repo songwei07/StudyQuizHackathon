@@ -19,7 +19,6 @@
     current = material;
     $('#material-kind').textContent = material.kind + ' · READY';
     $('#material-name').textContent = material.fileName;
-    $('#material-meta').textContent = '';
     $('#material-card').classList.remove('hidden');
     loadVideos(material);
   }
