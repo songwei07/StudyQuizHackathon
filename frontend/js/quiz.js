@@ -220,7 +220,6 @@
     const panel = $('#feedback-panel');
     panel.className = 'feedback-panel ' + (result.correct ? 'correct' : 'incorrect');
     panel.innerHTML =
-      '<strong>' + (result.correct ? 'That’s right. Nicely done!' : 'A new thing learned.') + '</strong>' +
       '<p>Correct answer: <strong>' + escapeHtml(result.correctAnswer) + '</strong></p>' +
       '<p>' + escapeHtml(result.explanation) + '</p>' +
       (result.pointsEarned > 0 ? '<p class="hint">+' + escapeHtml(result.pointsEarned) + ' points</p>' : '');
