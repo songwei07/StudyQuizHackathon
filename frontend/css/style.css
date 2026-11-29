@@ -718,14 +718,14 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px); 
 .podium-col.empty { visibility: hidden; }
 
 /* ---------- streak panel (LeetCode-style flame counter) ---------- */
-.streak-panel { text-align: left; }
 .streak-panel .head { display: flex; align-items: center; justify-content: space-between; }
 .streak-panel .head .icon { width: 20px; height: 20px; color: #e08a4a; }
 .streak-flame { display: flex; align-items: center; gap: 14px; margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2); }
 .streak-flame .flame { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px; background: #2b1d12; flex-shrink: 0; }
 .streak-flame .flame .icon { width: 26px; height: 26px; color: #e08a4a; }
-.streak-count { font-family: var(--font-mono); font-size: 32px; font-weight: 500; color: var(--ink); line-height: 1; }
-.streak-unit { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.streak-flame .streak-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.streak-count { display: block; font-family: var(--font-mono); font-size: 32px; font-weight: 500; color: var(--ink); line-height: 1; }
+.streak-unit { display: block; font-size: 12px; color: var(--muted); }
 .streak-dots { display: flex; gap: 5px; margin-top: 16px; }
 .streak-dot { flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
 .streak-dot.lit { background: #e08a4a; }
