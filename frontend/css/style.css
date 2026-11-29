@@ -239,7 +239,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 12px;
 .tint-lilac { background: #231a33; color: #b492e0; }
 
 .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 28px; }
-.stats-grid-six { grid-template-columns: repeat(6, 1fr); }
+.stats-grid-six { grid-template-columns: repeat(5, 1fr); }
 .stat-card { display: flex; gap: 12px; min-width: 0; padding: 20px; border: 1px solid rgba(40, 40, 63, 0.08); border-radius: 20px; background: var(--panel-bg); box-shadow: var(--panel-shadow); transition: translate 0.3s, border-color 0.3s, box-shadow 0.3s; animation: rise-in 0.7s var(--ease) both; }
 .stat-card:hover { border-color: var(--brand-line); }
 .stat-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-top: 2px; border-radius: 12px; flex-shrink: 0; }

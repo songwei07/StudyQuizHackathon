@@ -17,7 +17,6 @@
     $('#stat-questions').textContent = totals.questionsAnswered;
     $('#stat-split').textContent = totals.correct + ' / ' + totals.incorrect;
     $('#stat-accuracy').textContent = hasData ? formatPercent(totals.accuracy) : '-';
-    $('#stat-avg-time').textContent = hasData ? Math.round(totals.avgSecondsPerQuestion) + ' s' : '-';
     $('#stat-study-time').textContent = formatStudyTime(totals.studySeconds);
   }
 
