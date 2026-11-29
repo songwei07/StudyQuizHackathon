@@ -19,7 +19,7 @@
     current = material;
     $('#material-kind').textContent = material.kind + ' · READY';
     $('#material-name').textContent = material.fileName;
-    $('#material-meta').textContent = Number(material.characters).toLocaleString() + ' characters of text found.';
+    $('#material-meta').textContent = '';
     $('#material-card').classList.remove('hidden');
     loadVideos(material);
   }
