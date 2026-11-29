@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQuiz - Overview</title>
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
   <div id="site-header"></div>
@@ -34,23 +34,6 @@
             <a href="materials.html" id="upload-materials-link" class="btn btn-lime"><span class="icon" data-icon="upload"></span>Upload study materials<span class="icon arrow" data-icon="arrow"></span></a>
             <a href="study-quiz.html" class="hero-link"><span class="icon" data-icon="book"></span>Or type a topic</a>
             <span class="hero-note"><span class="icon" data-icon="check"></span>No sign-up needed</span>
-          </div>
-        </div>
-
-        <!-- Decorative brain teaser: just for fun, never saved or scored -->
-        <div class="hero-visual">
-          <div class="teaser-wrap">
-            <div class="teaser">
-              <div class="teaser-top"><span><span class="icon" data-icon="globe"></span>A quick brain teaser</span><span class="mono">01</span></div>
-              <p class="teaser-q">What keeps the<br>planets in orbit?</p>
-              <div id="teaser-options" class="teaser-options">
-                <button type="button" class="teaser-option" data-index="0"><span class="dot"></span>Magnetism</button>
-                <button type="button" class="teaser-option" data-index="1"><span class="dot"></span>Gravity</button>
-                <button type="button" class="teaser-option" data-index="2"><span class="dot"></span>A really good playlist</button>
-              </div>
-              <p id="teaser-hint" class="teaser-hint" aria-live="polite">Go on. Give it a try.</p>
-            </div>
-            <div class="float-badge" aria-hidden="true"><span class="check"><span class="icon" data-icon="check"></span></span>Small steps. Smarter you.</div>
           </div>
         </div>
       </section>
@@ -87,16 +70,14 @@
         </div>
 
         <aside class="dash-side" aria-label="Streak and account">
-          <!-- Learning streak (LeetCode-style) -->
+          <!-- Learning streak -->
           <section class="panel streak-panel" aria-labelledby="streak-title">
             <div class="head"><h2 id="streak-title">Learning streak</h2><span class="icon" data-icon="flame"></span></div>
             <div class="streak-flame">
               <span class="flame"><span class="icon" data-icon="flame"></span></span>
               <span class="streak-count" id="streak-count">0</span>
-              <span class="streak-unit">day<span id="streak-plural">s</span> in a row</span>
             </div>
-            <div class="streak-dots" id="streak-dots" aria-hidden="true"></div>
-            <p class="streak-foot">Finish a quiz every day to keep it alive. Miss a day and it resets.</p>
+            <p class="streak-caption">day<span id="streak-plural">s</span> in a row</p>
           </section>
 
           <div id="guest-note" class="side-note hidden">

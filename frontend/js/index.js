@@ -15,21 +15,6 @@
   $('#guest-note').classList.toggle('hidden', member);
   $('#guest-signup-button').addEventListener('click', function () { openAuthDialog('signup'); });
 
-  /* ---------- hero teaser (decorative, never scored) ---------- */
-  const TEASER_RIGHT = 1;
-  $all('#teaser-options .teaser-option').forEach(function (button) {
-    button.addEventListener('click', function () {
-      const picked = Number(button.dataset.index);
-      $all('#teaser-options .teaser-option').forEach(function (other) {
-        const index = Number(other.dataset.index);
-        other.classList.toggle('right', index === TEASER_RIGHT);
-        other.classList.toggle('wrong', index === picked && picked !== TEASER_RIGHT);
-        $('.dot', other).innerHTML = index === TEASER_RIGHT ? iconSvg('check') : '';
-      });
-      $('#teaser-hint').textContent = picked === TEASER_RIGHT ? 'Exactly. You\u2019re a natural.' : 'It\u2019s gravity. Now you know!';
-    });
-  });
-
   /* ---------- learning history with retry ---------- */
   function renderHistory(history) {
     const body = $('#history-body');
@@ -66,13 +51,6 @@
   function renderStreak(streak) {
     $('#streak-count').textContent = streak;
     $('#streak-plural').textContent = streak === 1 ? '' : 's';
-    const dots = $('#streak-dots');
-    dots.innerHTML = '';
-    for (let i = 0; i < 7; i++) {
-      const dot = document.createElement('span');
-      dot.className = 'streak-dot' + (i < streak ? ' lit' : '');
-      dots.appendChild(dot);
-    }
   }
 
   /* ---------- recommendations ---------- */
