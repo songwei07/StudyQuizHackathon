@@ -59,13 +59,13 @@
 
   function renderEntries(entries, you) {
     const body = $('#leaderboard-body');
-    if (!entries || entries.length <= 3) {
-      body.innerHTML = entries && entries.length === 0
-        ? '<tr><td colspan="4" class="empty-row">No rankings yet in this period. Finish a quiz to be the first.</td></tr>'
-        : '';
+    if (!entries || entries.length === 0) {
+      body.innerHTML = '<tr><td colspan="4" class="empty-row">No rankings yet in this period. Finish a quiz to be the first.</td></tr>';
       return;
     }
-    body.innerHTML = entries.slice(3).map(function (entry) {
+    // The table lists everyone (podium shows the top 3 as a visual,
+    // but the full ranking stays visible below it).
+    body.innerHTML = entries.map(function (entry) {
       const isYou = you && entry.rank === you.rank;
       const rankClass = entry.rank <= 3 ? ' rank-' + entry.rank : '';
       const rank = entry.rank < 10 ? '0' + entry.rank : String(entry.rank);
