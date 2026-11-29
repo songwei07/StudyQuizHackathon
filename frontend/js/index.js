@@ -10,7 +10,7 @@
 
   $('#welcome-message').textContent = member
     ? 'Back where you left off, ' + user.displayName + '.'
-    : 'Practise a topic or upload your notes. No account needed to start.';
+    : 'StudyQuiz writes the questions, checks every answer in Java, and keeps your progress on this computer.';
   $('#guest-note').classList.toggle('hidden', member);
   $('#guest-signup-button').addEventListener('click', function () { openAuthDialog('signup'); });
 
