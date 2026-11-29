@@ -38,9 +38,12 @@ public class AIHelper {
     /** Where every successful AI reply is logged. */
     public static final String AI_LOG = "ai_log.txt";
 
-    /** The AI endpoint. OpenAI-compatible chat completions format. */
+    /**
+     * The AI endpoint: Google Gemini (free tier), the API key is passed
+     * as a URL parameter. gemini-3.8-flash is the current free flash model.
+     */
     private static final String API_URL =
-            "https://api.openai.com/v1/chat/completions";
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=";
 
     /** Max characters of a material text sent to the AI (keeps requests small). */
     private static final int MAX_PROMPT_CHARS = 12000;
@@ -112,11 +115,11 @@ public class AIHelper {
         String body = buildRequestBody(prompt);
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(API_URL);
+            // Gemini takes the key as a URL parameter, not a header.
+            URL url = new URL(API_URL + apiKey);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
-            connection.setRequestProperty("Authorization", "Bearer " + apiKey);
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             connection.setDoOutput(true);
@@ -131,8 +134,14 @@ public class AIHelper {
                     : connection.getErrorStream());
 
             if (status < 200 || status >= 300) {
-                markUnavailable();
-                throw new AIServiceException("The AI API returned error " + status + ".");
+                // 401/403: the key itself is broken -> stay unavailable.
+                // 429/503: rate limit or overload -> temporary, keep retrying.
+                if (status == 401 || status == 403) {
+                    markUnavailable();
+                }
+                throw new AIServiceException("The AI API returned error " + status + "."
+                        + (status == 429 || status == 503
+                            ? " The free tier is busy; try again in a minute." : ""));
             }
 
             String answer = extractAnswer(response);
@@ -154,13 +163,10 @@ public class AIHelper {
         }
     }
 
-    /** Build the chat request JSON with basic String joining (no library). */
+    /** Build the Gemini request JSON with basic String joining (no library). */
     private String buildRequestBody(String prompt) {
         String safePrompt = Json.escape(trimToLimit(prompt));
-        return "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"system\","
-                + "\"content\":\"You are a study quiz assistant. Follow the output "
-                + "format the user describes exactly.\"},{\"role\":\"user\",\"content\":\""
-                + safePrompt + "\"}],\"temperature\":0.7}";
+        return "{\"contents\":[{\"parts\":[{\"text\":\"" + safePrompt + "\"}]}]}";
     }
 
     /** Keep prompts within a sensible size. */
@@ -190,16 +196,17 @@ public class AIHelper {
     }
 
     /**
-     * Pull the assistant message out of a chat completion response
+     * Pull the model's answer out of a Gemini response
      * using indexOf/substring only (no JSON library).
+     * The reply looks like: ..."candidates":[{"content":{"parts":[{"text":"HERE"}]...
      */
     private String extractAnswer(String response) {
-        // The answer sits in ...\"content\":\"HERE\"...
-        int content = response.indexOf("\"content\":\"");
-        if (content < 0) {
+        // The answer sits in the first ..."text":"HERE"...
+        int text = response.indexOf("\"text\":\"");
+        if (text < 0) {
             return null;
         }
-        int start = content + "\"content\":\"".length();
+        int start = text + "\"text\":\"".length();
         StringBuilder value = new StringBuilder();
         int i = start;
         while (i < response.length()) {
