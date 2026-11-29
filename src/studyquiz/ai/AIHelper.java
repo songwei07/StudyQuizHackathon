@@ -39,23 +39,23 @@ public class AIHelper {
     public static final String AI_LOG = "ai_log.txt";
 
     /**
-     * Gemini base endpoint (free tier); the model name goes in the middle
-     * and the API key is passed as a URL parameter.
+     * Primary AI: the ILMU API (OpenAI-compatible chat completions).
+     * The assignment recommends ILMUcode, which comes with sponsored
+     * credits; ilmu-mini-v3.3 is the fast, cost-efficient model.
      */
-    private static final String BASE_URL =
-            "https://generativelanguage.googleapis.com/v1beta/models/";
+    private static final String ILMU_URL = "https://api.ilmu.ai/v1/chat/completions";
+    private static final String[] ILMU_MODELS = { "ilmu-mini-v3.3", "ilmu-v3.1" };
 
     /**
-     * Model fallback chain: ask() tries each in turn. The first is the
-     * current flash model; the rest are alternates for when one is
-     * overloaded (503) or retired for new keys (404).
+     * Secondary AI: Google Gemini (free tier) as a fallback, key passed
+     * as a URL parameter. Tried when the ILMU API cannot be reached.
      */
-    private static final String[] MODELS = {
+    private static final String GEMINI_BASE_URL =
+            "https://generativelanguage.googleapis.com/v1beta/models/";
+    private static final String[] GEMINI_MODELS = {
             "gemini-3.8-flash",
             "gemini-3.1-flash-lite",
-            "gemini-flash-latest",
-            "gemini-flash-lite-latest",
-            "gemini-3-flash-preview"
+            "gemini-flash-latest"
     };
 
     /** Max characters of a material text sent to the AI (keeps requests small). */
@@ -114,10 +114,10 @@ public class AIHelper {
 
     /**
      * Send one prompt to the AI and return its answer text.
-     * Tries each model in the fallback chain in turn: when the busy one
-     * is overloaded (503) or retired (404), the next is tried, and a
-     * busy model is retried once after a short pause.
-     * Throws AIServiceException when every model failed. Callers catch
+     * Tries the ILMU API models first, then the Gemini free tier as a
+     * fallback: when one provider is overloaded or unreachable, the next
+     * is tried, with one retry round after a short pause.
+     * Throws AIServiceException when everything failed. Callers catch
      * it and show a fallback message - the app keeps running.
      */
     public String ask(String prompt) throws AIServiceException {
@@ -130,26 +130,37 @@ public class AIHelper {
             throw new AIServiceException("The AI service is not available right now.");
         }
 
-        String body = buildRequestBody(prompt);
         String lastProblem = null;
 
-        // Round 1: every model once. Round 2: retry the busy ones once
-        // after a pause (free-tier 503s often clear within seconds).
+        // Round 1: every model once. Round 2: retry after a short pause.
         for (int round = 0; round < 2; round++) {
-            for (int m = 0; m < MODELS.length; m++) {
+            for (int m = 0; m < ILMU_MODELS.length; m++) {
                 try {
-                    String answer = callModel(MODELS[m], body);
-                    if (answer != null) {
+                    String answer = callIlmu(ILMU_MODELS[m], prompt);
+                    if (answer != null && !answer.isEmpty()) {
                         logReply(prompt, answer);
                         return answer;
                     }
                 } catch (AIServiceException error) {
-                    lastProblem = error.getMessage();
-                    // only auth errors (401/403) kill the service for good
-                    if (error.getMessage().indexOf("401") >= 0
-                            || error.getMessage().indexOf("403") >= 0) {
+                    lastProblem = "ILMU " + error.getMessage();
+                    if (isAuthError(error.getMessage())) {
                         markUnavailable();
                         throw error;
+                    }
+                }
+            }
+            for (int m = 0; m < GEMINI_MODELS.length; m++) {
+                try {
+                    String answer = callGemini(GEMINI_MODELS[m], prompt);
+                    if (answer != null && !answer.isEmpty()) {
+                        logReply(prompt, answer);
+                        return answer;
+                    }
+                } catch (AIServiceException error) {
+                    lastProblem = "Gemini " + error.getMessage();
+                    if (isAuthError(error.getMessage())) {
+                        // A broken Gemini key is not fatal: ILMU remains.
+                        break;
                     }
                 }
             }
@@ -158,18 +169,54 @@ public class AIHelper {
             }
         }
         throw new AIServiceException("The AI service is busy right now ("
-                + (lastProblem == null ? "no model answered" : lastProblem)
+                + (lastProblem == null ? "no provider answered" : lastProblem)
                 + "). Try again in a minute.");
     }
 
-    /** Call one Gemini model; returns the answer text or throws. */
-    private String callModel(String model, String body) throws AIServiceException {
+    /** True when an error text points at an invalid key (401/403). */
+    private boolean isAuthError(String message) {
+        return message != null && (message.indexOf("401") >= 0
+                || message.indexOf("403") >= 0);
+    }
+
+    /**
+     * Call the ILMU API (OpenAI-compatible chat completions) with one
+     * model. Returns the reply text, or throws with the status.
+     */
+    private String callIlmu(String model, String prompt) throws AIServiceException {
+        String body = "{\"model\":\"" + model + "\",\"messages\":[{\"role\":\"user\","
+                + "\"content\":\"" + Json.escape(trimToLimit(prompt)) + "\"}]}";
+        String response = postJson(ILMU_URL, body, "Authorization", "Bearer " + apiKey);
+        return extractChatContent(response);
+    }
+
+    /**
+     * Call one Gemini model (free tier, key as URL parameter).
+     * Returns the reply text, or throws with the status.
+     */
+    private String callGemini(String model, String prompt) throws AIServiceException {
+        String body = "{\"contents\":[{\"parts\":[{\"text\":\""
+                + Json.escape(trimToLimit(prompt)) + "\"}]}]}";
+        String response = postJson(GEMINI_BASE_URL + model + ":generateContent?key="
+                + apiKey, body, null, null);
+        return extractText(response);
+    }
+
+    /**
+     * Shared HTTP POST for both providers: sends JSON, reads the reply,
+     * throws AIServiceException with the status on non-2xx answers.
+     */
+    private String postJson(String urlText, String body, String headerName,
+                            String headerValue) throws AIServiceException {
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(BASE_URL + model + ":generateContent?key=" + apiKey);
+            URL url = new URL(urlText);
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
+            if (headerName != null && headerValue != null) {
+                connection.setRequestProperty(headerName, headerValue);
+            }
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             connection.setDoOutput(true);
@@ -184,18 +231,69 @@ public class AIHelper {
                     : connection.getErrorStream());
 
             if (status < 200 || status >= 300) {
-                throw new AIServiceException("model " + model
-                        + " returned error " + status);
+                throw new AIServiceException("returned error " + status);
             }
-            return extractAnswer(response);
+            return response;
         } catch (IOException error) {
-            throw new AIServiceException(
-                    "model " + model + " could not be reached", null);
+            throw new AIServiceException("could not be reached ("
+                    + error.getClass().getSimpleName() + ")", null);
         } finally {
             if (connection != null) {
                 connection.disconnect();
             }
         }
+    }
+
+    /**
+     * Pull the assistant message out of an OpenAI-style chat reply
+     * ({"choices":[{"message":{"content":"HERE"}}]}) with indexOf/substring.
+     */
+    private String extractChatContent(String response) {
+        int content = response.indexOf("\"content\":\"");
+        if (content < 0) {
+            return null;
+        }
+        return unescapeJsonString(response, content + "\"content\":\"".length());
+    }
+
+    /**
+     * Pull the answer out of a Gemini reply
+     * (..."candidates":[{"content":{"parts":[{"text":"HERE"}]...) the
+     * same way.
+     */
+    private String extractText(String response) {
+        int text = response.indexOf("\"text\":\"");
+        if (text < 0) {
+            return null;
+        }
+        return unescapeJsonString(response, text + "\"text\":\"".length());
+    }
+
+    /** Read one JSON string starting after its opening quote, handling escapes. */
+    private String unescapeJsonString(String json, int start) {
+        StringBuilder value = new StringBuilder();
+        int i = start;
+        while (i < json.length()) {
+            char c = json.charAt(i);
+            if (c == '\\') {
+                if (i + 1 >= json.length()) {
+                    break;
+                }
+                char next = json.charAt(i + 1);
+                if (next == 'n') { value.append('\n'); }
+                else if (next == 'r') { value.append('\r'); }
+                else if (next == 't') { value.append('\t'); }
+                else { value.append(next); }
+                i += 2;
+                continue;
+            }
+            if (c == '"') {
+                break;
+            }
+            value.append(c);
+            i++;
+        }
+        return value.toString().trim();
     }
 
     /** Small pause between retry rounds; never crashes on interrupt. */
@@ -205,12 +303,6 @@ public class AIHelper {
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
         }
-    }
-
-    /** Build the Gemini request JSON with basic String joining (no library). */
-    private String buildRequestBody(String prompt) {
-        String safePrompt = Json.escape(trimToLimit(prompt));
-        return "{\"contents\":[{\"parts\":[{\"text\":\"" + safePrompt + "\"}]}]}";
     }
 
     /** Keep prompts within a sensible size. */
