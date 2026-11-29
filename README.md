@@ -30,14 +30,22 @@ exact same business logic — both interfaces run at the same time.
 
 ## Configuring the AI key (evaluator instructions)
 
-1. Create the file `data/config.txt` (it is git-ignored).
-2. Put ONE line in it — your OpenAI API key:
-   `sk-...`  (or `key=sk-...`)
-3. Restart the application.
+The AI is the ILMU API (the assignment recommends ILMUcode, sponsored
+credits). A free key comes with an ILMU Console account:
+
+1. Sign up at https://console.ilmu.ai (new accounts get starter credit).
+2. Dashboard -> Keys -> Create New Key, copy the `sk-...` key.
+3. Create the file `data/config.txt` (it is git-ignored) and put ONE
+   line in it: the key.
+4. Restart the application.
+
+The Google Gemini free tier is kept as an automatic fallback provider,
+so a Gemini key (`AIza...`) also works in the same file.
 
 Without a key the app still works fully with the saved question bank;
-AI features (topic quiz generation, material quizzes, video suggestions)
-show a friendly fallback message instead.
+AI features (topic quiz generation, material quizzes, wrong-answer
+explanations, video suggestions) show a friendly fallback message
+instead - the app never crashes because AI is down.
 
 ## Project structure
 
