@@ -9,8 +9,8 @@
   const member = isMember(user);
 
   $('#welcome-message').textContent = member
-    ? 'Welcome back, ' + user.displayName + '. Pick up where you left off.'
-    : 'Welcome to StudyQuiz. No account needed: pick a topic and start.';
+    ? 'Back where you left off, ' + user.displayName + '.'
+    : 'Practise a topic or upload your notes. No account needed to start.';
   $('#guest-note').classList.toggle('hidden', member);
   $('#guest-signup-button').addEventListener('click', function () { openAuthDialog('signup'); });
 
