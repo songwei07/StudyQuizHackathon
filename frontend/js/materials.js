@@ -20,7 +20,6 @@
     $('#material-kind').textContent = material.kind + ' · READY';
     $('#material-name').textContent = material.fileName;
     $('#material-meta').textContent = Number(material.characters).toLocaleString() + ' characters of text found.';
-    $('#material-preview').textContent = material.preview || '';
     $('#material-card').classList.remove('hidden');
     loadVideos(material);
   }

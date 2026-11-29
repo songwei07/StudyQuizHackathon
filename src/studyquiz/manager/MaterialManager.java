@@ -201,7 +201,37 @@ public class MaterialManager {
         } catch (IOException error) {
             return "";
         }
-        return text.toString();
+        return cleanSlideText(text.toString());
+    }
+
+    /**
+     * Clean the raw slide text: drop the repeated lecturer footer that
+     * PowerPoint slides often carry on every slide (a name/label followed
+     * by the slide number), collapse runs of spaces and blank lines, and
+     * unescape the XML entities (&amp; etc). Plain String methods only.
+     */
+    private String cleanSlideText(String raw) {
+        // Unescape the common XML entities first.
+        String text = raw.replace("&amp;", "&").replace("&lt;", "<")
+                .replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'");
+
+        // One slide per line: remove the repeated footer (letters, dots,
+        // slashes, spaces) ending in a slide number at the START of a line.
+        String[] lines = text.split("\n");
+        StringBuilder cleaned = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].replaceAll("\\s+", " ").trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            // strip a leading footer like "MOHD. YAMANI IDRIS/ NOORZAILY ... 12 "
+            line = line.replaceFirst("^([A-Z][A-Z./' ]{6,}?\\d{1,3}\\s+)+", "");
+            if (line.isEmpty()) {
+                continue;
+            }
+            cleaned.append(line).append('\n');
+        }
+        return cleaned.toString();
     }
 
     /** Read a whole stream as UTF-8 text. */
