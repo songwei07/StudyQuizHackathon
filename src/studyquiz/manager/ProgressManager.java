@@ -179,22 +179,32 @@ public class ProgressManager {
     }
 
     /**
-     * Leaderboard: all members sorted by points (desc), then quizzes (desc).
-     * Selection sort on a copy - simple and adequate for a class project.
+     * Leaderboard with a time filter: "all" (default), "daily" (attempts
+     * of today only) or "weekly" (last 7 days). Members sorted by points
+     * (desc), then quizzes (desc). Selection sort on a copy.
      */
-    public String[][] leaderboard(UserManager userManager, int limit) {
-        // Gather all members and their points/quiz totals from the attempts.
+    public String[][] leaderboard(UserManager userManager, int limit, String period) {
         User[] members = userManager.allMembers();
         int memberTotal = members.length;
         String[][] rows = new String[memberTotal][];
+        String today = FileStore.today();
+        String weekStart = java.time.LocalDate.now().minusDays(6).toString();
         for (int i = 0; i < memberTotal; i++) {
             String id = members[i].getUserId();
             int points = 0;
             int quizzes = 0;
             for (int j = 0; j < attemptCount; j++) {
                 if (attempts[j].getUserId().equals(id)) {
-                    points += attempts[j].getPointsEarned();
-                    quizzes++;
+                    String day = attempts[j].getTimestamp().substring(0, 10);
+                    boolean inPeriod =
+                            ("daily".equals(period) && day.equals(today))
+                            || ("weekly".equals(period)
+                                && day.compareTo(weekStart) >= 0 && day.compareTo(today) <= 0)
+                            || (period == null || period.isEmpty() || "all".equals(period));
+                    if (inPeriod) {
+                        points += attempts[j].getPointsEarned();
+                        quizzes++;
+                    }
                 }
             }
             rows[i] = new String[] {
@@ -227,6 +237,65 @@ public class ProgressManager {
             };
         }
         return top;
+    }
+
+    /** Backwards-compatible overload: leaderboard over all time. */
+    public String[][] leaderboard(UserManager userManager, int limit) {
+        return leaderboard(userManager, limit, "all");
+    }
+
+    /**
+     * Learning streak (LeetCode-style): how many days in a row this user
+     * has finished at least one quiz. Counting starts from today, or from
+     * yesterday when today has no quiz yet, so a streak is not lost the
+     * moment the day begins. Java LocalDate does the calendar math.
+     */
+    public int streakOf(String userId) {
+        // Collect distinct active days (yyyy-MM-dd), oldest first.
+        String[] days = new String[attemptCount];
+        int dayCount = 0;
+        for (int i = 0; i < attemptCount; i++) {
+            if (attempts[i].getUserId().equals(userId)) {
+                String day = attempts[i].getTimestamp().substring(0, 10);
+                boolean seen = false;
+                for (int j = 0; j < dayCount; j++) {
+                    if (days[j].equals(day)) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen) {
+                    days[dayCount] = day;
+                    dayCount++;
+                }
+            }
+        }
+        if (dayCount == 0) {
+            return 0;
+        }
+        java.time.LocalDate cursor = java.time.LocalDate.now();
+        if (!dayListed(days, dayCount, cursor.toString())) {
+            cursor = cursor.minusDays(1);
+            if (!dayListed(days, dayCount, cursor.toString())) {
+                return 0;
+            }
+        }
+        int streak = 0;
+        while (dayListed(days, dayCount, cursor.toString())) {
+            streak++;
+            cursor = cursor.minusDays(1);
+        }
+        return streak;
+    }
+
+    /** True when the day array contains this date string. */
+    private boolean dayListed(String[] days, int dayCount, String day) {
+        for (int i = 0; i < dayCount; i++) {
+            if (days[i].equals(day)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

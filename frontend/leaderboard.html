@@ -14,21 +14,24 @@
       <div>
         <p class="eyebrow"><span class="eyebrow-dot"></span>Leaderboard</p>
         <h1>A little friendly competition.</h1>
-        <p class="page-sub">Made for your pace. Built around your curiosity.</p>
+        <p class="page-sub">Registered students ranked by points. Points come from correct answers and finished quizzes.</p>
+      </div>
+      <div class="period-toggle" role="tablist" aria-label="Leaderboard period">
+        <button type="button" id="period-daily" class="period-tab" role="tab">Daily</button>
+        <button type="button" id="period-weekly" class="period-tab" role="tab">Weekly</button>
+        <button type="button" id="period-all" class="period-tab active" role="tab" aria-selected="true">All time</button>
       </div>
     </div>
 
     <div id="leaderboard-error" class="banner error hidden" role="alert"></div>
 
     <section class="panel lb-card" aria-labelledby="lb-title">
-      <div class="lb-head">
-        <span class="icon" data-icon="trophy"></span>
-        <h2 id="lb-title">Great minds. Good company.</h2>
-        <p>Registered students ranked by points. Points come from correct answers and finished quizzes.</p>
-      </div>
-
       <div id="leaderboard-loading" class="loading" style="padding:20px 24px"><div class="spinner" aria-hidden="true"></div> Loading rankings...</div>
 
+      <!-- Top-3 podium: 2nd | 1st (raised) | 3rd -->
+      <div id="podium" class="podium" aria-hidden="false"></div>
+
+      <!-- Remaining ranks -->
       <div class="table-wrapper">
         <table id="leaderboard-table">
           <caption class="visually-hidden">Student rankings by points</caption>

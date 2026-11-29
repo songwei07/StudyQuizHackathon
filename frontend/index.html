@@ -13,7 +13,7 @@
     <div class="page-heading">
       <div>
         <p class="eyebrow"><span class="eyebrow-dot"></span>A little better, every day</p>
-        <h1>Practice quizzes from any topic or your own notes.</h1>
+        <h1>Practice quizzes from any topic or your notes.</h1>
         <p id="welcome-message" class="page-sub">StudyQuiz writes the questions, checks every answer in Java, and keeps your progress on this computer. No account needed to start.</p>
       </div>
     </div>
@@ -21,18 +21,18 @@
     <div id="dashboard-error" class="banner error hidden" role="alert"></div>
 
     <div style="display:grid;gap:28px">
-      <!-- Welcome and quick actions -->
-      <section id="hero" class="hero" aria-label="Quick start">
+      <!-- Upload hero: the one action that starts everything -->
+      <section id="hero" class="hero" aria-label="Upload study materials">
         <div class="hero-bg" aria-hidden="true"></div>
         <div class="hero-shade" aria-hidden="true"></div>
 
         <div class="hero-copy">
           <span class="hero-pill"><span class="icon" data-icon="spark"></span>Quiz yourself on anything</span>
-          <h2>Type a topic or upload<br>your notes. Get a quiz<br>with a little <span class="hl">curiosity.<svg viewBox="0 0 240 12" fill="none" aria-hidden="true"><path d="M2 9Q120-4 238 5" stroke="#c3de87" stroke-width="2" stroke-linecap="round"/></svg></span></h2>
-          <p class="lede">Five minutes, ten questions, an explanation for every answer. Your progress and weak topics are tracked on this computer.</p>
+          <h2>Upload your notes.<br>Get a quiz with<br>a little <span class="hl">curiosity.<svg viewBox="0 0 240 12" fill="none" aria-hidden="true"><path d="M2 9Q120-4 238 5" stroke="#c3de87" stroke-width="2" stroke-linecap="round"/></svg></span></h2>
+          <p class="lede">Drop a PDF, PowerPoint or text file. StudyQuiz reads it, writes the questions and explains every answer. Your history is kept on this computer.</p>
           <div class="hero-actions">
-            <button type="button" id="quick-start-button" class="btn btn-lime"><span class="icon" data-icon="play"></span>Quick start quiz<span class="icon arrow" data-icon="arrow"></span></button>
-            <a href="materials.html" id="upload-materials-link" class="hero-link"><span class="icon" data-icon="upload"></span>Upload study materials</a>
+            <a href="materials.html" id="upload-materials-link" class="btn btn-lime"><span class="icon" data-icon="upload"></span>Upload study materials<span class="icon arrow" data-icon="arrow"></span></a>
+            <a href="study-quiz.html" class="hero-link"><span class="icon" data-icon="book"></span>Or type a topic</a>
             <span class="hero-note"><span class="icon" data-icon="check"></span>No sign-up needed</span>
           </div>
         </div>
@@ -55,38 +55,21 @@
         </div>
       </section>
 
-      <!-- Learning statistics -->
       <div id="dashboard-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading your dashboard...</div>
-      <section class="stats-grid" aria-label="Learning statistics" style="margin-bottom:0">
-        <div class="stat-card" style="animation-delay:80ms">
-          <div><p class="stat-label">Quizzes completed</p><p id="stat-quizzes" class="stat-value">-</p></div>
-        </div>
-        <div class="stat-card" style="animation-delay:150ms">
-          <div><p class="stat-label">Questions answered</p><p id="stat-questions" class="stat-value">-</p></div>
-        </div>
-        <div class="stat-card" style="animation-delay:220ms">
-          <div><p class="stat-label">Average accuracy</p><p id="stat-accuracy" class="stat-value">-</p></div>
-        </div>
-        <div class="stat-card" style="animation-delay:290ms">
-          <div><p class="stat-label">Study time</p><p id="stat-time" class="stat-value">-</p></div>
-        </div>
-      </section>
 
       <div class="dash-grid">
         <div class="dash-main">
-          <!-- Enter a topic -->
-          <section class="panel search-panel" aria-labelledby="topic-search-title">
-            <h2 id="topic-search-title"><span class="icon" data-icon="search"></span>Start with a topic</h2>
-            <p class="sub">Follow a thought. Find your next quiz.</p>
-            <form id="hero-topic-form" class="search-form">
-              <input id="hero-topic-input" type="text" maxlength="80" aria-label="Enter a topic" placeholder="Java, trigonometry, the thing you read yesterday..." required>
-              <button type="submit" class="btn btn-primary"><span class="icon" data-icon="spark"></span>Find my quiz<span class="icon arrow" data-icon="arrow"></span></button>
-            </form>
-            <div class="idea-row">
-              <span class="label">A few ideas:</span>
-              <button type="button" class="idea-link" data-topic="Java Object-Oriented Programming">Java OOP &#8599;</button>
-              <button type="button" class="idea-link" data-topic="Trigonometric Identities">Trigonometry &#8599;</button>
-              <button type="button" class="idea-link" data-topic="Cybersecurity Fundamentals">Cybersecurity &#8599;</button>
+          <!-- Learning history (Date | Topic | Questions | Score | Retry) -->
+          <section class="panel" style="overflow:hidden" aria-labelledby="history-title">
+            <div class="panel-head">
+              <h2 id="history-title">Learning history</h2>
+              <a href="progress.html" class="text-link"><span class="icon" data-icon="arrow"></span>Full progress</a>
+            </div>
+            <div class="table-wrapper">
+              <table id="history-table">
+                <thead><tr><th scope="col">Date</th><th scope="col">Topic</th><th scope="col">Questions</th><th scope="col">Score</th><th scope="col"></th></tr></thead>
+                <tbody id="history-body"></tbody>
+              </table>
             </div>
           </section>
 
@@ -101,30 +84,21 @@
             </div>
             <div id="recommend-grid" class="topic-grid"></div>
           </section>
-
-          <!-- Recent learning activities -->
-          <section class="panel" style="overflow:hidden" aria-labelledby="recent-title">
-            <div class="panel-head">
-              <h2 id="recent-title">Recent quizzes</h2>
-              <a href="progress.html" class="text-link"><span class="icon" data-icon="arrow"></span>View all</a>
-            </div>
-            <div class="table-wrapper">
-              <table id="recent-table">
-                <thead><tr><th scope="col">Topic</th><th scope="col">Date</th><th scope="col">Score</th><th scope="col">Level</th></tr></thead>
-                <tbody id="recent-body"></tbody>
-              </table>
-            </div>
-          </section>
         </div>
 
-        <aside class="dash-side" aria-label="Daily goals and inspiration">
-          <!-- Daily study goals -->
-          <section id="goals-section" class="panel goals-panel" aria-labelledby="goals-title">
-            <div class="head"><h2 id="goals-title">Make today count.</h2><span class="icon" data-icon="target"></span></div>
-            <p class="sub">A little progress is still progress.</p>
-            <div id="goals-ring" class="ring"></div>
-            <ul id="goals-list" class="goal-list"></ul>
-            <p class="goals-foot">Fresh start. Every single day.</p>
+        <aside class="dash-side" aria-label="Streak and account">
+          <!-- Learning streak (LeetCode-style) -->
+          <section class="panel streak-panel" aria-labelledby="streak-title">
+            <div class="head"><h2 id="streak-title">Learning streak</h2><span class="icon" data-icon="flame"></span></div>
+            <div class="streak-flame">
+              <span class="flame"><span class="icon" data-icon="flame"></span></span>
+              <div>
+                <span class="streak-count" id="streak-count">0</span>
+                <span class="streak-unit">day<span id="streak-plural">s</span> in a row</span>
+              </div>
+            </div>
+            <div class="streak-dots" id="streak-dots" aria-hidden="true"></div>
+            <p class="streak-foot">Finish a quiz every day to keep it alive. Miss a day and it resets.</p>
           </section>
 
           <div id="guest-note" class="side-note hidden">

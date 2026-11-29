@@ -87,7 +87,8 @@ public class ApiRouter {
             case "GET /api/progress":
                 return progressJson(currentUser(headers));
             case "GET /api/leaderboard":
-                return leaderboardJson(currentUser(headers));
+                return leaderboardJson(currentUser(headers),
+                        periodOfQuery(exchange));
             case "POST /api/materials/upload":
                 return materialsUpload(exchange, rawBody, headers);
             case "GET /api/materials":
@@ -185,29 +186,30 @@ public class ApiRouter {
 
     private String dashboard(User user) {
         String id = user == null ? "" : user.getUserId();
-        int quizzes = progress.quizCount(id);
-        int answered = progress.questionsAnswered(id);
-        int correct = progress.correctCount(id);
-        int seconds = progress.studySeconds(id);
-        double accuracy = progress.accuracy(id);
 
-        // Recent attempts (up to 5, newest first)
+        // Learning streak (LeetCode-style, computed in Java).
+        int streak = progress.streakOf(id);
+
+        // Learning history (up to 10, newest first) - the overview page
+        // now shows the history instead of statistics cards.
         Attempt[] history = progress.attemptsOf(id);
-        StringBuilder recent = new StringBuilder();
-        int recentCount = Math.min(5, history.length);
-        for (int i = 0; i < recentCount; i++) {
+        StringBuilder historyJson = new StringBuilder();
+        int historyCount = Math.min(10, history.length);
+        for (int i = 0; i < historyCount; i++) {
             Attempt a = history[i];
-            if (recent.length() > 0) {
-                recent.append(',');
+            if (historyJson.length() > 0) {
+                historyJson.append(',');
             }
-            recent.append("{\"topic\":\"").append(Json.escape(a.getTopic()))
+            historyJson.append("{\"timestamp\":\"").append(a.getTimestamp())
+                    .append("\",\"topic\":\"").append(Json.escape(a.getTopic()))
                     .append("\",\"difficulty\":\"").append(Json.escape(a.getDifficulty()))
                     .append("\",\"correct\":").append(a.getCorrect())
                     .append(",\"total\":").append(a.getTotal())
-                    .append(",\"timestamp\":\"").append(a.getTimestamp()).append("\"}");
+                    .append(",\"accuracy\":").append(a.accuracy())
+                    .append(",\"pointsEarned\":").append(a.getPointsEarned()).append("}");
         }
 
-        // Recommendations: the 3 weakest topics, or popular starter topics
+        // Recommendations stay: the overview links each one to a quiz.
         String[][] weakest = topicAccuracy(id, 3, true);
         StringBuilder recommendations = new StringBuilder();
         for (int i = 0; i < weakest.length; i++) {
@@ -223,10 +225,6 @@ public class ApiRouter {
         }
         String[] starters = { "Java Object-Oriented Programming",
                 "Trigonometric Identities", "Cybersecurity Fundamentals" };
-        for (int i = 0; i < starters.length && recommendations.length() < 2 * 90; i++) {
-            // top up to at least ~2 recommendations with popular topics
-        }
-        // simpler top-up: ensure at least 3 entries overall
         for (int i = 0; i < starters.length && countEntries(recommendations.toString()) < 3; i++) {
             if (containsTopic(recommendations.toString(), starters[i])) {
                 continue;
@@ -239,31 +237,9 @@ public class ApiRouter {
                     .append("\"reason\":\"Popular with students this week.\"}");
         }
 
-        // Daily goals
-        String today = FileStore.today();
-        int todayQuizzes = 0;
-        int todayQuestions = 0;
-        int todaySeconds = 0;
-        for (int i = 0; i < history.length; i++) {
-            if (history[i].getTimestamp().startsWith(today)) {
-                todayQuizzes++;
-                todayQuestions += history[i].getTotal();
-                todaySeconds += history[i].getSecondsTaken();
-            }
-        }
-        String dailyGoals = "["
-                + goal("Complete 1 quiz", todayQuizzes, 1) + ","
-                + goal("Answer 20 questions", todayQuestions, 20) + ","
-                + goal("Study for 30 minutes", todaySeconds / 60, 30)
-                + "]";
-
-        return "{\"stats\":{\"quizzesTaken\":" + quizzes
-                + ",\"questionsAnswered\":" + answered
-                + ",\"accuracy\":" + accuracy
-                + ",\"studySeconds\":" + seconds
-                + "},\"recent\":[" + recent
-                + "],\"recommendations\":[" + recommendations
-                + "],\"dailyGoals\":" + dailyGoals + "}";
+        return "{\"streak\":" + streak
+                + ",\"history\":[" + historyJson
+                + "],\"recommendations\":[" + recommendations + "]}";
     }
 
     /** One daily-goal JSON object. */
@@ -630,9 +606,28 @@ public class ApiRouter {
         return java.time.LocalDate.now().minusDays(days).toString();
     }
 
-    private String leaderboardJson(User user) {
-        String[][] entries = progress.leaderboard(users, 50);
-        StringBuilder json = new StringBuilder("{\"entries\":[");
+    /** Read ?period=daily|weekly|all from the request URL ("" = all). */
+    private String periodOfQuery(HttpExchange exchange) {
+        String query = exchange.getRequestURI().getQuery();
+        if (query == null) {
+            return "all";
+        }
+        // tiny query parse with String methods only
+        String[] pairs = query.split("&");
+        for (int i = 0; i < pairs.length; i++) {
+            if (pairs[i].startsWith("period=")) {
+                return pairs[i].substring("period=".length());
+            }
+        }
+        return "all";
+    }
+
+    private String leaderboardJson(User user, String period) {
+        String cleanPeriod = "daily".equals(period) || "weekly".equals(period)
+                ? period : "all";
+        String[][] entries = progress.leaderboard(users, 50, cleanPeriod);
+        StringBuilder json = new StringBuilder("{\"period\":\"").append(cleanPeriod)
+                .append("\",\"entries\":[");
         for (int i = 0; i < entries.length; i++) {
             if (i > 0) {
                 json.append(',');

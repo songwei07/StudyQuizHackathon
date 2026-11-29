@@ -49,16 +49,31 @@
   function renderHistory(history) {
     const body = $('#history-body');
     if (!history || history.length === 0) {
-      body.innerHTML = '<tr><td colspan="7" class="empty-row">No quizzes yet. Take your first quiz to see it here.</td></tr>';
+      body.innerHTML = '<tr><td colspan="5" class="empty-row">No quizzes yet. Take your first quiz to see it here.</td></tr>';
       return;
     }
     // The backend already lists the newest attempt first.
     body.innerHTML = history.map(function (h) {
-      return '<tr><td class="cell-muted">' + escapeHtml(formatShortDate(h.timestamp)) + '</td><td class="cell-strong">' + escapeHtml(h.topic) + '</td><td>' + difficultyBadge(h.difficulty) +
-        '</td><td class="cell-muted">' + escapeHtml(h.mode) + '</td><td><span class="score-pill">' + escapeHtml(h.correct) + '/' + escapeHtml(h.total) +
-        ' &middot; ' + escapeHtml(formatPercent(h.accuracy)) + '</span></td><td class="cell-muted">' + escapeHtml(formatClock(h.secondsTaken)) +
-        '</td><td class="cell-points">' + escapeHtml(h.pointsEarned) + '</td></tr>';
+      const percent = h.total ? Math.round((h.correct * 100) / h.total) : 0;
+      return '<tr><td class="cell-muted">' + escapeHtml(formatShortDate(h.timestamp)) +
+        '</td><td class="cell-strong">' + escapeHtml(h.topic) +
+        '</td><td class="cell-muted">' + escapeHtml(h.total) +
+        '</td><td><span class="score-pill">' + escapeHtml(h.correct) + '/' + escapeHtml(h.total) +
+        ' &middot; ' + percent + '%</span></td>' +
+        '<td><button type="button" class="btn btn-secondary btn-sm retry-button" data-topic="' +
+          escapeHtml(h.topic) + '" data-difficulty="' + escapeHtml(h.difficulty) + '">Retry</button></td></tr>';
     }).join('');
+    $all('.retry-button', body).forEach(function (button) {
+      button.addEventListener('click', function () {
+        launchQuiz({
+          source: 'AI',
+          topic: button.dataset.topic,
+          difficulty: button.dataset.difficulty === 'MIXED' ? 'ANY' : button.dataset.difficulty,
+          count: 10,
+          timed: false
+        });
+      });
+    });
   }
 
   function renderFlags(flagList) {
@@ -94,9 +109,6 @@
   try {
     const data = await api.progress();
     renderTotals(data.totals);
-    renderActivity(data.dailyActivity || []);
-    renderTopicBars('#strongest-list', data.strongestTopics, 'Take a few quizzes to find your strengths.');
-    renderTopicBars('#weakest-list', data.weakestTopics, 'Nothing to improve yet.');
     renderHistory(data.history);
   } catch (error) {
     showBanner($('#progress-error'), error.message, 'error');

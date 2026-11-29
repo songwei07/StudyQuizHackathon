@@ -16,10 +16,12 @@
         {username, password, guestId}              -> {userId, role, displayName}
         (guestId is optional: the guest's earlier history is attached to the account)
    GET  /api/dashboard
-        -> {stats:{quizzesTaken, questionsAnswered, accuracy, studySeconds},
-            recent:[{topic, difficulty, correct, total, timestamp}],
-            recommendations:[{topic, difficulty, reason}],
-            dailyGoals:[{label, current, target, done}]}      (dailyGoals is optional)
+        -> {streak, history (NEWEST FIRST, up to 10):[{timestamp, topic, difficulty,
+            correct, total, accuracy, pointsEarned}],
+            recommendations:[{topic, difficulty, reason}]}
+   GET  /api/leaderboard?period=all|daily|weekly
+        -> {period, entries:[{rank, displayName, points, quizzes}],
+            you:{rank, points, quizzes} | null}
    GET  /api/questions/topics
         -> {topics:[{name, count}]}               (topics available in the saved question bank)
    POST /api/materials/upload
@@ -82,8 +84,6 @@
             dailyActivity:[{date, questions}],
             history (NEWEST FIRST):[{timestamp, topic, difficulty, mode, correct, total, accuracy,
                       secondsTaken, pointsEarned}]}
-   GET  /api/leaderboard
-        -> {entries:[{rank, displayName, points, quizzes}], you:{rank, points, quizzes} | null}
    GET  /api/report/progress
         -> {fileName, content}
 
@@ -155,7 +155,9 @@ const api = {
   removeFlag: function (flagId) { return apiRequest('POST', '/api/flags/remove', { flagId: flagId }); },
 
   progress: function () { return apiRequest('GET', '/api/progress'); },
-  leaderboard: function () { return apiRequest('GET', '/api/leaderboard'); },
+  leaderboard: function (period) {
+    return apiRequest('GET', '/api/leaderboard' + (period ? '?period=' + encodeURIComponent(period) : ''));
+  },
   uploadMaterial: function (file) { return apiRequest('POST', '/api/materials/upload', file); },
   videoSuggestions: function (materialId) { return apiRequest('POST', '/api/materials/videos', { materialId: materialId }); },
   topicVideos: function (topic) { return apiRequest('POST', '/api/videos/topic', { topic: topic }); },

@@ -61,7 +61,7 @@
       topic: $('#quiz-topic').value.trim(),
       difficulty: $('#quiz-difficulty').value,
       count: Number($('#quiz-count').value),
-      timed: $('#quiz-timed').checked
+      timed: false
     });
   });
 })();

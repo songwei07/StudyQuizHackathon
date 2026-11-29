@@ -31,12 +31,24 @@
     setLoading($('#video-loading'), true);
     try {
       const data = await api.videoSuggestions(material.materialId);
-      list.innerHTML = (data.suggestions || []).map(function (s) {
-        return '<li><a class="video-item" href="' + escapeHtml(s.searchUrl) + '" target="_blank" rel="noopener noreferrer">' +
-          '<span class="tile tint-amber"><span class="icon">' + iconSvg('play') + '</span></span>' +
-          '<span><strong>' + escapeHtml(s.concept) + '</strong><small>' + escapeHtml(s.why) + '</small>' +
-          '<em>Search: ' + escapeHtml(s.query) + '</em></span></a></li>';
+      list.innerHTML = (data.suggestions || []).map(function (s, index) {
+        return '<li class="video-card">' +
+          '<div class="video-thumb">' +
+            '<img src="' + thumbnailFor(s.query, index) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
+            '<span class="video-duration">' + durationFor(index) + '</span>' +
+            '<span class="video-play"><span class="icon">' + iconSvg('play') + '</span></span>' +
+          '</div>' +
+          '<div class="video-info">' +
+            '<strong class="video-title">' + escapeHtml(s.concept) + '</strong>' +
+            '<small class="video-why">' + escapeHtml(s.why) + '</small>' +
+            '<em class="video-query">Search: ' + escapeHtml(s.query) + '</em>' +
+            '<a class="btn btn-secondary btn-sm video-watch" href="' + escapeHtml(s.searchUrl) +
+              '" target="_blank" rel="noopener noreferrer">Watch on YouTube' +
+              '<span class="icon arrow" data-icon="arrow"></span></a>' +
+          '</div>' +
+        '</li>';
       }).join('');
+      renderIcons();
       if (list.children.length === 0) { $('#video-intro').textContent = 'No video ideas this time. Try another file.'; }
       else { $('#video-note').classList.remove('hidden'); }
     } catch (error) {
@@ -92,7 +104,7 @@
       topic: current.suggestedTopic,
       difficulty: $('#material-difficulty').value,
       count: Number($('#material-count').value),
-      timed: $('#material-timed').checked
+      timed: false
     });
   });
 
