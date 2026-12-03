@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyQuiz - AI Personal Tutor</title>
+  <link rel="stylesheet" href="css/style.css?v=13">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="site-main" id="main-content">
+    <div class="page-heading">
+      <div>
+        <h1>AI Personal Tutor</h1>
+        <p class="page-sub">Ask questions grounded in your uploaded lecture notes and weak topics. Choose Hint mode to work through problems before seeing the answer.</p>
+      </div>
+    </div>
+
+    <div id="tutor-error" class="banner error hidden" role="alert"></div>
+
+    <div class="setup-grid">
+      <!-- Left: Context & Question Composer -->
+      <section class="panel" aria-labelledby="tutor-compose-title">
+        <div class="panel-title">
+          <span class="tile tint-lime"><span class="icon" data-icon="message"></span></span>
+          <div>
+            <h2 id="tutor-compose-title">Ask your tutor</h2>
+            <p>Grounded in your notes and Knowledge Gap Tracker</p>
+          </div>
+        </div>
+
+        <form id="tutor-form">
+          <div class="form-group">
+            <label for="tutor-material">Study material context (optional)</label>
+            <select id="tutor-material">
+              <option value="">General study mode (no file selected)</option>
+            </select>
+            <span class="hint">Need to add lecture notes? <a href="materials.html">Upload a PDF, PPTX, or TXT file</a>.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="tutor-topic">Focus topic (optional)</label>
+            <input type="text" id="tutor-topic" maxlength="80" placeholder="e.g. Java Arrays, Differentiation, SQL Joins">
+          </div>
+
+          <div class="form-group">
+            <span class="field-label" id="mode-label">Teaching style</span>
+            <div class="period-toggle tutor-mode-toggle" role="radiogroup" aria-labelledby="mode-label">
+              <button type="button" id="mode-hint" class="period-tab active" role="radio" aria-checked="true" data-mode="HINT">Hint first</button>
+              <button type="button" id="mode-explain" class="period-tab" role="radio" aria-checked="false" data-mode="EXPLAIN">Step-by-step</button>
+            </div>
+            <span class="hint" id="tutor-mode-hint">Gives guiding hints and a quick check question before revealing the full answer.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="tutor-question">What are you stuck on?</label>
+            <textarea id="tutor-question" rows="4" maxlength="1000" required placeholder="e.g. Can you explain Java array indexing like I'm a beginner?"></textarea>
+            <div class="chip-row" id="tutor-starters" aria-label="Quick prompts">
+              <button type="button" class="chip" data-prompt="Explain this concept like I am a beginner with one simple example.">Explain simply</button>
+              <button type="button" class="chip" data-prompt="Give me a step-by-step walkthrough of how to solve this type of problem.">Step-by-step</button>
+              <button type="button" class="chip" data-prompt="Give me a quick practice question to check my understanding.">Check my understanding</button>
+            </div>
+          </div>
+
+          <button type="submit" id="tutor-submit" class="btn btn-primary btn-block btn-lg">
+            <span class="icon" data-icon="spark"></span>Ask AI Tutor<span class="icon arrow" data-icon="arrow"></span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: Tutor Session Thread -->
+      <section class="panel" aria-labelledby="tutor-thread-title">
+        <div class="panel-title" style="margin-bottom:14px">
+          <span class="tile tint-cobalt"><span class="icon" data-icon="book"></span></span>
+          <div>
+            <h2 id="tutor-thread-title">Tutor session</h2>
+            <p>Every AI reply is logged by the Java backend</p>
+          </div>
+        </div>
+
+        <div id="tutor-loading" class="loading hidden"><div class="spinner" aria-hidden="true"></div> Thinking through a clear explanation...</div>
+
+        <div id="tutor-empty" class="tutor-empty">
+          <p class="muted">Ask a question on the left to start a guided study session. StudyMate automatically keeps your weak topics in mind and uses your selected lecture notes when provided.</p>
+        </div>
+
+        <div id="tutor-thread" class="tutor-thread" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/mock.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/tutor.js"></script>
+</body>
+</html>

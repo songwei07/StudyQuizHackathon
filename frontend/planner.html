@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyQuiz - Revision Planner</title>
+  <link rel="stylesheet" href="css/style.css?v=13">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="site-main" id="main-content">
+    <div class="page-heading">
+      <div>
+        <h1>Personalized Revision Planner</h1>
+        <p class="page-sub">Enter your exam date and daily study time. Java weights your schedule automatically using your Knowledge Gap Tracker and Mistake Notebook.</p>
+      </div>
+    </div>
+
+    <div id="planner-error" class="banner error hidden" role="alert"></div>
+
+    <div class="setup-grid">
+      <!-- Left: Add Exam Goal & Saved Exams -->
+      <div class="stack">
+        <section class="panel" aria-labelledby="add-exam-title">
+          <div class="panel-title">
+            <span class="tile tint-amber"><span class="icon" data-icon="calendar"></span></span>
+            <div>
+              <h2 id="add-exam-title">Add an exam</h2>
+              <p>Creates a weighted daily plan automatically</p>
+            </div>
+          </div>
+
+          <form id="exam-form">
+            <div class="form-group">
+              <label for="exam-subject">Exam or course name</label>
+              <input type="text" id="exam-subject" maxlength="80" required placeholder="e.g. Computing Mathematics, FOP Final">
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="exam-date">Exam date</label>
+                <input type="date" id="exam-date" required>
+              </div>
+              <div class="form-group">
+                <label for="exam-minutes">Daily study time (minutes)</label>
+                <input type="number" id="exam-minutes" min="30" max="480" step="10" value="120" required>
+                <span class="hint">30&ndash;480 min/day</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="exam-topics">Syllabus topics (comma-separated, optional)</label>
+              <input type="text" id="exam-topics" maxlength="240" placeholder="e.g. Differentiation, Matrices, Integration">
+              <span class="hint">Leave blank to prioritize weak topics from your quiz history.</span>
+            </div>
+
+            <button type="submit" id="exam-submit" class="btn btn-primary btn-block btn-lg">
+              <span class="icon" data-icon="spark"></span>Build today&rsquo;s revision plan<span class="icon arrow" data-icon="arrow"></span>
+            </button>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="saved-exams-title">
+          <div class="panel-title" style="margin-bottom:14px">
+            <span class="tile tint-cobalt"><span class="icon" data-icon="target"></span></span>
+            <div>
+              <h2 id="saved-exams-title">Your upcoming exams</h2>
+              <p>Select one to view or rebalance its daily tasks</p>
+            </div>
+          </div>
+          <div id="exams-list" class="exam-list"></div>
+        </section>
+      </div>
+
+      <!-- Right: Today's Weighted Study Plan -->
+      <section class="panel" aria-labelledby="today-plan-title">
+        <div class="panel-title" style="margin-bottom:16px">
+          <span class="tile tint-lime"><span class="icon" data-icon="clock"></span></span>
+          <div>
+            <h2 id="today-plan-title">Today&rsquo;s revision plan</h2>
+            <p id="today-plan-sub">Add an exam on the left to generate your weighted study blocks.</p>
+          </div>
+        </div>
+
+        <div id="planner-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading your revision plan...</div>
+
+        <div id="plan-summary" class="plan-summary hidden">
+          <div class="plan-summary-top">
+            <span id="plan-progress-label" class="mono">0 / 0 min completed</span>
+            <div class="row-actions">
+              <button type="button" id="rebalance-button" class="btn btn-secondary btn-sm">Rebalance plan</button>
+              <button type="button" id="advice-button" class="btn btn-secondary btn-sm"><span class="icon" data-icon="spark"></span>AI study tip</button>
+            </div>
+          </div>
+          <progress id="plan-progress-bar" value="0" max="100" aria-label="Today's revision progress"></progress>
+        </div>
+
+        <div id="advice-box" class="banner info hidden" role="status" style="margin-top:16px"></div>
+
+        <ul id="tasks-list" class="task-list" aria-live="polite"></ul>
+      </section>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/mock.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/planner.js"></script>
+</body>
+</html>
