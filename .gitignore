@@ -13,3 +13,4 @@ data/questions.txt
 data/flags.txt
 *.log
 .deps/
+.DS_Store
