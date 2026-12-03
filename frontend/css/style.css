@@ -223,15 +223,6 @@ button { font-family: inherit; }
   font-family: var(--font-mono); font-size: 12px; color: var(--muted);
 }
 .heading-date .icon { width: 14px; height: 14px; color: var(--amber); }
-.motion-toggle {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
-  padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--bg-2); cursor: pointer;
-  font-size: 12px; font-weight: 500; color: var(--muted);
-  transition: color 0.18s ease, border-color 0.18s ease;
-}
-.motion-toggle .icon { width: 13px; height: 13px; }
-.motion-toggle:hover { color: var(--ink); border-color: var(--line-strong); }
 
 .section { margin-bottom: 32px; }
 .section-head {
@@ -1164,7 +1155,6 @@ dialog::backdrop { background: rgba(7, 9, 14, 0.72); backdrop-filter: blur(5px);
 }
 
 /* ---------- 16. Motion ---------- */
-.motion-paused *, .motion-paused *::before, .motion-paused *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {

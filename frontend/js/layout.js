@@ -1,7 +1,7 @@
 /* ==========================================================
    layout.js - the parts every page shares: skip link, header with
-   navigation, footer, and the small date + "motion" control that
-   sits next to each page heading.
+   navigation, footer, and the small date badge that sits next to
+   each page heading.
 
    A page only needs:
      <div id="site-header"></div>
@@ -58,12 +58,6 @@
       '</div></footer>';
   }
 
-  /** The "Motion on/off" switch pauses the slow background animations (also respects reduced-motion). */
-  function setMotion(on) {
-    document.documentElement.classList.toggle('motion-paused', !on);
-    try { localStorage.setItem('studyquiz_motion', on ? 'on' : 'off'); } catch (error) { /* storage can be blocked */ }
-  }
-
   function addHeadingTools() {
     const heading = document.querySelector('.page-heading');
     if (!heading) { return; }
@@ -71,29 +65,9 @@
     tools.className = 'heading-tools';
     const date = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     tools.innerHTML =
-      '<span class="heading-date"><span class="icon" data-icon="clock"></span>' + date + '</span>' +
-      '<button type="button" id="motion-toggle" class="motion-toggle" aria-pressed="true">' +
-        '<span class="icon" data-icon="pause"></span><span id="motion-label">Motion on</span></button>';
+      '<span class="heading-date"><span class="icon" data-icon="clock"></span>' + date + '</span>';
     heading.appendChild(tools);
-
-    const button = tools.querySelector('#motion-toggle');
-    function refresh() {
-      const on = !document.documentElement.classList.contains('motion-paused');
-      button.setAttribute('aria-pressed', on ? 'true' : 'false');
-      button.setAttribute('aria-label', on ? 'Pause ambient animations' : 'Resume ambient animations');
-      button.querySelector('.icon').innerHTML = iconSvg(on ? 'pause' : 'play');
-      document.getElementById('motion-label').textContent = on ? 'Motion on' : 'Motion off';
-    }
-    button.addEventListener('click', function () {
-      setMotion(document.documentElement.classList.contains('motion-paused'));
-      refresh();
-    });
-    refresh();
   }
-
-  let savedMotion = 'on';
-  try { savedMotion = localStorage.getItem('studyquiz_motion') || 'on'; } catch (error) { /* ignore */ }
-  document.documentElement.classList.toggle('motion-paused', savedMotion === 'off');
 
   const headerSlot = document.getElementById('site-header');
   const footerSlot = document.getElementById('site-footer');
