@@ -10,12 +10,90 @@
 
   let state = { exams: [], tasks: [], unresolvedMistakes: 0 };
   let activeExamId = '';
+  let knownTopics = [];
 
   // Default exam date picker to 7 days from today
   const defaultDate = new Date();
   defaultDate.setDate(defaultDate.getDate() + 7);
   $('#exam-date').value = defaultDate.toISOString().slice(0, 10);
   $('#exam-date').min = new Date().toISOString().slice(0, 10);
+
+  /** Parse the comma-separated topics input into a clean list. */
+  function selectedTopicsList() {
+    return $('#exam-topics').value
+      .split(',')
+      .map(function (t) { return t.trim(); })
+      .filter(Boolean);
+  }
+
+  /** Render clickable topic chips from the student's Knowledge Gap Tracker + presets. */
+  function renderTopicPicker() {
+    const picker = $('#planner-topic-picker');
+    if (!picker) { return; }
+    const selected = selectedTopicsList().map(function (t) { return t.toLowerCase(); });
+    const subjectText = $('#exam-subject').value.trim().toLowerCase();
+
+    // Subject-aware preset suggestions when typing common university courses
+    const presets = [];
+    if (subjectText.indexOf('math') !== -1 || subjectText.indexOf('calc') !== -1) {
+      presets.push('Differentiation', 'Matrices', 'Integration', 'Vectors', 'Probability');
+    } else if (subjectText.indexOf('java') !== -1 || subjectText.indexOf('fop') !== -1 || subjectText.indexOf('program') !== -1) {
+      presets.push('Loops', 'Arrays', 'Methods', 'Classes & Objects', 'Inheritance');
+    } else if (subjectText.indexOf('data') !== -1 || subjectText.indexOf('sql') !== -1 || subjectText.indexOf('db') !== -1) {
+      presets.push('ER Modeling', 'Normalization', 'SQL Joins', 'Transactions');
+    }
+
+    const items = [];
+    presets.forEach(function (name) {
+      items.push({ topic: name, label: name });
+    });
+    knownTopics.forEach(function (row) {
+      const exists = items.some(function (it) { return it.topic.toLowerCase() === row.topic.toLowerCase(); });
+      if (!exists) {
+        items.push({ topic: row.topic, label: row.topic + ' (' + Math.round(row.accuracy) + '%)' });
+      }
+    });
+
+    if (items.length === 0) {
+      picker.innerHTML = '';
+      return;
+    }
+
+    picker.innerHTML = items.slice(0, 8).map(function (it) {
+      const isSelected = selected.indexOf(it.topic.toLowerCase()) !== -1;
+      return '<button type="button" class="chip' + (isSelected ? ' selected' : '') +
+        '" aria-pressed="' + (isSelected ? 'true' : 'false') +
+        '" data-pick-topic="' + escapeHtml(it.topic) + '">' + escapeHtml(it.label) + '</button>';
+    }).join('');
+
+    $all('.chip[data-pick-topic]', picker).forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        const topic = chip.dataset.pickTopic;
+        let current = selectedTopicsList();
+        const idx = current.findIndex(function (t) { return t.toLowerCase() === topic.toLowerCase(); });
+        if (idx >= 0) {
+          current.splice(idx, 1);
+        } else {
+          current.push(topic);
+        }
+        $('#exam-topics').value = current.join(', ');
+        renderTopicPicker();
+      });
+    });
+  }
+
+  $('#exam-subject').addEventListener('input', renderTopicPicker);
+  $('#exam-topics').addEventListener('input', renderTopicPicker);
+
+  async function loadKnownTopics() {
+    try {
+      const data = await api.progress();
+      knownTopics = data.topicMastery || [];
+    } catch (error) {
+      knownTopics = [];
+    }
+    renderTopicPicker();
+  }
 
   function priorityBadge(priority) {
     const p = String(priority || 'MEDIUM').toUpperCase();
@@ -88,7 +166,7 @@
       if (t.done) { doneMin += t.minutes; }
     });
     summary.classList.remove('hidden');
-    $('#plan-progress-label').textContent = doneMin + ' / ' + totalMin + ' min completed';
+    $('#plan-progress-label').textContent = doneMin + ' of ' + totalMin + ' min done today (tick blocks as you finish)';
     $('#plan-progress-bar').max = Math.max(1, totalMin);
     $('#plan-progress-bar').value = doneMin;
 
@@ -173,11 +251,38 @@
         dailyMinutes: Number($('#exam-minutes').value),
         topics: $('#exam-topics').value.trim()
       });
-      activeExamId = data.exam.examId;
+      // Immediately show the newly created exam & blocks so the UI never waits or looks blank
+      if (data && data.exam) {
+        state.exams = [data.exam].concat((state.exams || []).filter(function (e) {
+          return e.examId !== data.exam.examId;
+        }));
+        const createdTasks = Array.isArray(data.tasks) ? data.tasks : [];
+        state.tasks = createdTasks.concat((state.tasks || []).filter(function (t) {
+          return t.examId !== data.exam.examId;
+        }));
+        activeExamId = data.exam.examId;
+        hideBanner($('#advice-box'));
+        renderExams();
+        renderTasks();
+      }
       $('#exam-subject').value = '';
       $('#exam-topics').value = '';
+      renderTopicPicker();
       showToast('Revision plan created for ' + data.exam.subject + '!', 'success');
-      await loadPlanner();
+      // Sync with server in the background without wiping freshly created data if empty
+      try {
+        const fresh = await api.planner();
+        if (fresh && Array.isArray(fresh.exams) && fresh.exams.length > 0) {
+          state = fresh;
+          if (!state.exams.some(function (e) { return e.examId === activeExamId; })) {
+            activeExamId = state.exams[0].examId;
+          }
+          renderExams();
+          renderTasks();
+        }
+      } catch (syncError) {
+        // Keep the already-rendered plan visible
+      }
     } catch (error) {
       showBanner($('#planner-error'), error.message, 'error');
     } finally {
@@ -218,5 +323,6 @@
     }
   });
 
+  loadKnownTopics();
   loadPlanner();
 })();

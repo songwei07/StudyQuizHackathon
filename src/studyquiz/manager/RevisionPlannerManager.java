@@ -201,11 +201,12 @@ public class RevisionPlannerManager {
         String[] candReason = new String[8];
         int candCount = 0;
 
-        // 1. Add syllabus topics entered by the student, checking mastery if available
+        // 1. Add syllabus topics entered or selected by the student, checking mastery if available
         String[][] mastery = progress.topicMastery(userId, mistakes);
-        if (!goal.getTopicsCsv().isEmpty()) {
+        boolean hasExplicitSyllabus = !goal.getTopicsCsv().isEmpty();
+        if (hasExplicitSyllabus) {
             String[] rawTopics = goal.getTopicsCsv().split(",");
-            for (int i = 0; i < rawTopics.length && candCount < 5; i++) {
+            for (int i = 0; i < rawTopics.length && candCount < 6; i++) {
                 String t = rawTopics[i].trim();
                 if (t.isEmpty() || containsIgnoreCase(candTopics, candCount, t)) {
                     continue;
@@ -221,46 +222,54 @@ public class RevisionPlannerManager {
                     candTopics[candCount] = t;
                     candWeights[candCount] = 2;
                     candPriority[candCount] = "MEDIUM";
-                    candReason[candCount] = "Syllabus topic — not quizzed yet";
+                    candReason[candCount] = "Selected syllabus topic — ready to practice";
                 }
                 candCount++;
             }
         }
 
-        // 2. Pull weakest tracked topics from Knowledge Gap Tracker
-        for (int i = 0; i < mastery.length && candCount < 5; i++) {
-            String t = mastery[i][0];
-            if (containsIgnoreCase(candTopics, candCount, t)) {
-                continue;
+        // 2. Only pull quiz-history topics that actually relate to this exam's subject
+        // (never mix unrelated subjects like Java OOP into a Computing Math exam!).
+        if (!hasExplicitSyllabus) {
+            for (int i = 0; i < mastery.length && candCount < 5; i++) {
+                String t = mastery[i][0];
+                if (!topicMatchesSubject(t, goal.getSubject()) || containsIgnoreCase(candTopics, candCount, t)) {
+                    continue;
+                }
+                double acc = Double.parseDouble(mastery[i][1]);
+                candTopics[candCount] = t;
+                candWeights[candCount] = weightForAccuracy(acc);
+                candPriority[candCount] = priorityForAccuracy(acc);
+                candReason[candCount] = "Matched from your quiz history (" + Math.round(acc) + "% mastery)";
+                candCount++;
             }
-            double acc = Double.parseDouble(mastery[i][1]);
-            candTopics[candCount] = t;
-            candWeights[candCount] = weightForAccuracy(acc);
-            candPriority[candCount] = priorityForAccuracy(acc);
-            candReason[candCount] = "Weakness from quiz history (" + Math.round(acc) + "% mastery)";
-            candCount++;
         }
 
-        // 3. Fallback when student has neither history nor syllabus topics yet
+        // 3. Fallback tailored strictly to this exam's subject when no matching history or syllabus exists yet
         if (candCount == 0) {
-            candTopics[0] = goal.getSubject() + " core concepts";
+            candTopics[0] = goal.getSubject() + " — Core concepts";
             candWeights[0] = 3;
             candPriority[0] = "HIGH";
-            candReason[0] = "Start with foundational concepts and a diagnostic quiz";
-            candTopics[1] = goal.getSubject() + " worked examples";
+            candReason[0] = "Build fundamentals first, then take a diagnostic quiz";
+            candTopics[1] = goal.getSubject() + " — Worked examples";
             candWeights[1] = 2;
             candPriority[1] = "MEDIUM";
-            candReason[1] = "Apply concepts to practice questions";
-            candCount = 2;
+            candReason[1] = "Practice step-by-step problems and common traps";
+            candTopics[2] = goal.getSubject() + " — Timed recap quiz";
+            candWeights[2] = 1;
+            candPriority[2] = "LOW";
+            candReason[2] = "Test recall to uncover knowledge gaps for tomorrow";
+            candCount = 3;
         }
 
-        // 4. Add Mistake Notebook revision block if the student has unresolved mistakes
-        int unresolved = mistakes.unresolvedCount(userId);
-        if (unresolved > 0 && candCount < 6) {
+        // 4. Add Mistake Notebook revision block ONLY for mistakes relevant to this exam/topics
+        int relevantMistakes = countRelevantMistakes(userId, goal.getSubject(), candTopics, candCount, mistakes);
+        if (relevantMistakes > 0 && candCount < 7) {
             candTopics[candCount] = "Mistake Notebook revision";
             candWeights[candCount] = 2;
             candPriority[candCount] = "HIGH";
-            candReason[candCount] = unresolved + " unresolved mistake" + (unresolved == 1 ? "" : "s") + " to retest";
+            candReason[candCount] = relevantMistakes + " unresolved " + goal.getSubject()
+                    + " mistake" + (relevantMistakes == 1 ? "" : "s") + " to retest";
             candCount++;
         }
 
@@ -407,7 +416,7 @@ public class RevisionPlannerManager {
                 + "Today's scheduled blocks:\n" + taskSummary
                 + "\nGive 3 short, practical study tips (3-4 sentences total) tailored to this schedule. "
                 + "Use plain text only: no markdown, no bullet symbols, no emoji.";
-        return ai.ask(prompt);
+        return TutorManager.cleanReadableText(ai.ask(prompt));
     }
 
     /* ---------- internal helpers ---------- */
@@ -454,6 +463,54 @@ public class RevisionPlannerManager {
             }
         }
         return false;
+    }
+
+    /** True when a topic shares a meaningful keyword (3+ letters) with the exam subject. */
+    private boolean topicMatchesSubject(String topic, String subject) {
+        if (topic == null || subject == null) {
+            return false;
+        }
+        String tLow = topic.toLowerCase();
+        String sLow = subject.toLowerCase();
+        if (tLow.contains(sLow) || sLow.contains(tLow)) {
+            return true;
+        }
+        String[] words = sLow.split("[^a-z0-9]+");
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i];
+            if (w.length() >= 3
+                    && !w.equals("the") && !w.equals("and") && !w.equals("for")
+                    && !w.equals("exam") && !w.equals("final") && !w.equals("test")
+                    && !w.equals("quiz") && !w.equals("study") && !w.equals("chapter")) {
+                if (tLow.contains(w)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Count unresolved mistakes whose topic matches this exam subject or selected syllabus topics. */
+    private int countRelevantMistakes(String userId, String subject,
+                                      String[] candTopics, int candCount, MistakeManager mistakes) {
+        if (mistakes == null) {
+            return 0;
+        }
+        studyquiz.model.Mistake[] open = mistakes.mistakesOf(userId, "", false);
+        int count = 0;
+        for (int i = 0; i < open.length; i++) {
+            String mt = open[i].getTopic();
+            boolean match = topicMatchesSubject(mt, subject);
+            for (int j = 0; !match && j < candCount; j++) {
+                if (topicMatchesSubject(mt, candTopics[j])) {
+                    match = true;
+                }
+            }
+            if (match) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private int findTopicRow(String[][] mastery, String topic) {

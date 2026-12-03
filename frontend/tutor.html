@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyMate &mdash; AI Personal Tutor</title>
-  <link rel="stylesheet" href="css/style.css?v=14">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <div id="site-header"></div>
@@ -13,79 +13,101 @@
     <div class="page-heading">
       <div>
         <h1>AI Personal Tutor</h1>
-        <p class="page-sub">Ask questions grounded in your uploaded lecture notes and weak topics. Choose Hint mode to work through problems before seeing the answer.</p>
+        <p class="page-sub">Learn interactively one step at a time. StudyMate teaches a bite-sized concept, checks your understanding with a quick question, and adapts to your replies.</p>
       </div>
     </div>
 
     <div id="tutor-error" class="banner error hidden" role="alert"></div>
 
-    <div class="setup-grid">
-      <!-- Left: Context & Question Composer -->
-      <section class="panel" aria-labelledby="tutor-compose-title">
+    <div class="tutor-layout">
+      <!-- Left: Session Setup -->
+      <aside class="panel tutor-sidebar" aria-labelledby="tutor-setup-title">
         <div class="panel-title">
           <span class="tile tint-lime"><span class="icon" data-icon="message"></span></span>
           <div>
-            <h2 id="tutor-compose-title">Ask your tutor</h2>
-            <p>Grounded in your notes and Knowledge Gap Tracker</p>
+            <h2 id="tutor-setup-title">Study session</h2>
+            <p>Grounded in your notes &amp; weak spots</p>
           </div>
         </div>
 
-        <form id="tutor-form">
-          <div class="form-group">
-            <label for="tutor-material">Study material context (optional)</label>
-            <select id="tutor-material">
-              <option value="">General study mode (no file selected)</option>
-            </select>
-            <span class="hint">Need to add lecture notes? <a href="materials.html">Upload a PDF, PPTX, or TXT file</a>.</span>
-          </div>
+        <div class="form-group">
+          <label for="tutor-material">Lecture notes context (optional)</label>
+          <select id="tutor-material">
+            <option value="">General study mode (no file selected)</option>
+          </select>
+          <span class="hint">Want notes-grounded tutoring? <a href="materials.html">Upload PDF, PPTX, or TXT</a>.</span>
+        </div>
 
-          <div class="form-group">
-            <label for="tutor-topic">Focus topic (optional)</label>
-            <input type="text" id="tutor-topic" maxlength="80" placeholder="e.g. Java Arrays, Differentiation, SQL Joins">
-          </div>
+        <div class="form-group">
+          <label for="tutor-topic">Focus topic</label>
+          <input type="text" id="tutor-topic" maxlength="80" placeholder="e.g. Java Arrays, Differentiation, SQL Joins">
+        </div>
 
-          <div class="form-group">
-            <span class="field-label" id="mode-label">Teaching style</span>
-            <div class="period-toggle tutor-mode-toggle" role="radiogroup" aria-labelledby="mode-label">
-              <button type="button" id="mode-hint" class="period-tab active" role="radio" aria-checked="true" data-mode="HINT">Hint first</button>
-              <button type="button" id="mode-explain" class="period-tab" role="radio" aria-checked="false" data-mode="EXPLAIN">Step-by-step</button>
-            </div>
-            <span class="hint" id="tutor-mode-hint">Gives guiding hints and a quick check question before revealing the full answer.</span>
+        <div class="form-group">
+          <span class="field-label" id="mode-label">Teaching style</span>
+          <div class="period-toggle tutor-mode-toggle" role="radiogroup" aria-labelledby="mode-label">
+            <button type="button" id="mode-hint" class="period-tab active" role="radio" aria-checked="true" data-mode="HINT">Hint first</button>
+            <button type="button" id="mode-explain" class="period-tab" role="radio" aria-checked="false" data-mode="EXPLAIN">Step-by-step</button>
           </div>
+          <span class="hint" id="tutor-mode-hint">Guides you with hints and checks your answer before giving away the full solution.</span>
+        </div>
 
-          <div class="form-group">
-            <label for="tutor-question">What are you stuck on?</label>
-            <textarea id="tutor-question" rows="4" maxlength="1000" required placeholder="e.g. Can you explain Java array indexing like I'm a beginner?"></textarea>
-            <div class="chip-row" id="tutor-starters" aria-label="Quick prompts">
-              <button type="button" class="chip" data-prompt="Explain this concept like I am a beginner with one simple example.">Explain simply</button>
-              <button type="button" class="chip" data-prompt="Give me a step-by-step walkthrough of how to solve this type of problem.">Step-by-step</button>
-              <button type="button" class="chip" data-prompt="Give me a quick practice question to check my understanding.">Check my understanding</button>
-            </div>
-          </div>
-
-          <button type="submit" id="tutor-submit" class="btn btn-primary btn-block btn-lg">
-            <span class="icon" data-icon="spark"></span>Ask AI Tutor<span class="icon arrow" data-icon="arrow"></span>
+        <div class="tutor-sidebar-actions">
+          <button type="button" id="tutor-start-lesson" class="btn btn-primary btn-block">
+            <span class="icon" data-icon="spark"></span>Start guided lesson
           </button>
-        </form>
-      </section>
+          <div class="tutor-sidebar-row">
+            <button type="button" id="tutor-quiz-topic" class="btn btn-secondary btn-sm">Quiz this topic</button>
+            <button type="button" id="tutor-reset" class="btn btn-ghost btn-sm">New chat</button>
+          </div>
+        </div>
+      </aside>
 
-      <!-- Right: Tutor Session Thread -->
-      <section class="panel" aria-labelledby="tutor-thread-title">
-        <div class="panel-title" style="margin-bottom:14px">
-          <span class="tile tint-cobalt"><span class="icon" data-icon="book"></span></span>
-          <div>
-            <h2 id="tutor-thread-title">Tutor session</h2>
-            <p>Every AI reply is logged by the Java backend</p>
+      <!-- Right: Live Interactive Tutor Chat -->
+      <section class="panel tutor-chat-shell" aria-labelledby="tutor-thread-title">
+        <div class="tutor-chat-head">
+          <div class="panel-title" style="margin-bottom:0">
+            <span class="tile tint-cobalt"><span class="icon" data-icon="book"></span></span>
+            <div>
+              <h2 id="tutor-thread-title">Interactive tutor chat</h2>
+              <p id="tutor-context-line">Ask anything or click &ldquo;Start guided lesson&rdquo; on the left</p>
+            </div>
+          </div>
+          <span class="badge badge-muted" id="tutor-turn-badge">Ready</span>
+        </div>
+
+        <div id="tutor-messages" class="tutor-messages" aria-live="polite">
+          <div id="tutor-empty" class="tutor-empty">
+            <p class="tutor-empty-title">How interactive tutoring works</p>
+            <p class="muted">Pick a focus topic (or your uploaded notes) and start a guided lesson — or type your own question below. Your tutor will explain one concept at a time and ask you a quick question so you can reply back and forth.</p>
+            <div class="tutor-starter-grid" id="tutor-starters">
+              <button type="button" class="chip" data-starter="Teach me the core concept step by step and ask me a quick question to check my understanding.">Teach me &amp; quiz me</button>
+              <button type="button" class="chip" data-starter="Walk me through one simple worked example, then let me try the next step.">Worked example</button>
+              <button type="button" class="chip" data-starter="Give me a beginner-friendly overview and ask me what part feels confusing.">Explain like I'm new</button>
+            </div>
           </div>
         </div>
 
-        <div id="tutor-loading" class="loading hidden"><div class="spinner" aria-hidden="true"></div> Thinking through a clear explanation...</div>
-
-        <div id="tutor-empty" class="tutor-empty">
-          <p class="muted">Ask a question on the left to start a guided study session. StudyMate automatically keeps your weak topics in mind and uses your selected lecture notes when provided.</p>
+        <div id="tutor-loading" class="loading tutor-chat-loading hidden">
+          <div class="spinner" aria-hidden="true"></div> Tutor is preparing the next step...
         </div>
 
-        <div id="tutor-thread" class="tutor-thread" aria-live="polite"></div>
+        <div id="tutor-quick-replies" class="tutor-quick-chips hidden" aria-label="Quick replies">
+          <button type="button" class="chip" data-quick="Give me a small hint.">Give me a hint</button>
+          <button type="button" class="chip" data-quick="Show me a short worked example.">Show an example</button>
+          <button type="button" class="chip" data-quick="Explain that more simply.">Explain simpler</button>
+          <button type="button" class="chip" data-quick="Got it! Teach me the next concept and ask me a question.">Next concept</button>
+        </div>
+
+        <form id="tutor-chat-form" class="tutor-composer">
+          <label for="tutor-input" class="sr-only">Reply to tutor or ask a question</label>
+          <div class="tutor-composer-row">
+            <textarea id="tutor-input" rows="2" maxlength="1000" placeholder="Reply to your tutor's question, or ask anything... (Enter to send)"></textarea>
+            <button type="submit" id="tutor-send" class="btn btn-primary">
+              Send<span class="icon arrow" data-icon="arrow"></span>
+            </button>
+          </div>
+        </form>
       </section>
     </div>
   </main>

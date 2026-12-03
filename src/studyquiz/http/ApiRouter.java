@@ -90,7 +90,7 @@ public class ApiRouter {
             case "POST /api/auth/login":
                 return login(body, headers);
             case "GET /api/dashboard":
-                return dashboard(currentUser(headers));
+                return dashboard(effectiveUserId(currentUser(headers), headers));
             case "POST /api/quiz/start":
                 return quizStart(currentUser(headers), body);
             case "POST /api/quiz/answer":
@@ -104,14 +104,14 @@ public class ApiRouter {
             case "POST /api/flags/remove":
                 return flagRemove(currentUser(headers), body);
             case "GET /api/progress":
-                return progressJson(currentUser(headers));
+                return progressJson(effectiveUserId(currentUser(headers), headers));
             case "GET /api/leaderboard":
                 return leaderboardJson(currentUser(headers),
                         periodOfQuery(exchange));
             case "POST /api/materials/upload":
                 return materialsUpload(exchange, rawBody, headers);
             case "GET /api/materials":
-                return materialsList(currentUser(headers));
+                return materialsList(effectiveUserId(currentUser(headers), headers));
             case "POST /api/materials/videos":
                 return materialsVideos(currentUser(headers), body);
             case "POST /api/videos/topic":
@@ -119,25 +119,25 @@ public class ApiRouter {
             case "GET /api/report/progress":
                 return reportProgress(currentUser(headers));
             case "POST /api/tutor/ask":
-                return tutorAsk(currentUser(headers), body);
+                return tutorAsk(effectiveUserId(currentUser(headers), headers), body);
             case "GET /api/mistakes":
-                return mistakesJson(currentUser(headers), exchange);
+                return mistakesJson(effectiveUserId(currentUser(headers), headers), exchange);
             case "POST /api/mistakes/status":
-                return mistakeStatus(currentUser(headers), body);
+                return mistakeStatus(effectiveUserId(currentUser(headers), headers), body);
             case "POST /api/mistakes/delete":
-                return mistakeDelete(currentUser(headers), body);
+                return mistakeDelete(effectiveUserId(currentUser(headers), headers), body);
             case "GET /api/planner":
-                return plannerJson(currentUser(headers));
+                return plannerJson(effectiveUserId(currentUser(headers), headers));
             case "POST /api/planner/exam":
-                return plannerCreateExam(currentUser(headers), body);
+                return plannerCreateExam(effectiveUserId(currentUser(headers), headers), body);
             case "POST /api/planner/regenerate":
-                return plannerRegenerate(currentUser(headers), body);
+                return plannerRegenerate(effectiveUserId(currentUser(headers), headers), body);
             case "POST /api/planner/task":
-                return plannerToggleTask(currentUser(headers), body);
+                return plannerToggleTask(effectiveUserId(currentUser(headers), headers), body);
             case "POST /api/planner/exam/delete":
-                return plannerDeleteExam(currentUser(headers), body);
+                return plannerDeleteExam(effectiveUserId(currentUser(headers), headers), body);
             case "POST /api/planner/advice":
-                return plannerAdvice(currentUser(headers), body);
+                return plannerAdvice(effectiveUserId(currentUser(headers), headers), body);
             default:
                 throw new ApiException(404, "Unknown endpoint: " + key);
         }
@@ -158,6 +158,21 @@ public class ApiRouter {
     private User currentUser(Headers headers) {
         String id = header(headers, "X-User-Id");
         return id == null ? null : users.findById(id);
+    }
+
+    /**
+     * Consistent user id used across GET and POST endpoints even if the browser
+     * sends an older guest id after a server restart (prevents "anon" vs "" mismatches).
+     */
+    private String effectiveUserId(User user, Headers headers) {
+        if (user != null) {
+            return user.getUserId();
+        }
+        String raw = header(headers, "X-User-Id");
+        if (raw != null && raw.matches("[A-Za-z0-9_-]{1,32}")) {
+            return raw;
+        }
+        return "anon";
     }
 
     private String ok(String json) {
@@ -227,8 +242,7 @@ public class ApiRouter {
 
     /* ---------- dashboard & topics ---------- */
 
-    private String dashboard(User user) {
-        String id = user == null ? "" : user.getUserId();
+    private String dashboard(String id) {
 
         // Learning streak (LeetCode-style, computed in Java).
         int streak = progress.streakOf(id);
@@ -601,8 +615,7 @@ public class ApiRouter {
 
     /* ---------- progress & leaderboard ---------- */
 
-    private String progressJson(User user) {
-        String id = user == null ? "" : user.getUserId();
+    private String progressJson(String id) {
         int quizzes = progress.quizCount(id);
         int answered = progress.questionsAnswered(id);
         int correct = progress.correctCount(id);
@@ -766,8 +779,7 @@ public class ApiRouter {
     private String materialsUpload(HttpExchange exchange, byte[] rawBody,
                                    Headers headers)
             throws ApiException {
-        User user = currentUser(headers);
-        String userId = user == null ? "" : user.getUserId();
+        String userId = effectiveUserId(currentUser(headers), headers);
         String fileName = header(headers, "X-File-Name");
         if (fileName == null || fileName.isEmpty()) {
             fileName = "upload.txt";
@@ -797,8 +809,7 @@ public class ApiRouter {
         }
     }
 
-    private String materialsList(User user) {
-        String userId = user == null ? "" : user.getUserId();
+    private String materialsList(String userId) {
         StudyMaterial[] items = materials.materialsOf(userId);
         StringBuilder json = new StringBuilder("{\"materials\":[");
         for (int i = 0; i < items.length; i++) {
@@ -904,14 +915,14 @@ public class ApiRouter {
 
     /* ---------- AI Personal Tutor ---------- */
 
-    private String tutorAsk(User user, String body) throws ApiException {
-        String userId = user == null ? "" : user.getUserId();
+    private String tutorAsk(String userId, String body) throws ApiException {
         String question = Json.textOf(body, "question");
         String topic = Json.textOf(body, "topic");
         String materialId = Json.textOf(body, "materialId");
         String mode = Json.textOf(body, "mode");
+        String history = Json.textOf(body, "history");
         try {
-            String[] result = tutor.askTutor(userId, question, topic, materialId, mode);
+            String[] result = tutor.askTutor(userId, question, topic, materialId, mode, history);
             String normalizedMode = "HINT".equalsIgnoreCase(mode) ? "HINT" : "EXPLAIN";
             return "{\"reply\":\"" + Json.escape(result[0])
                     + "\",\"contextLabel\":\"" + Json.escape(result[1])
@@ -925,8 +936,7 @@ public class ApiRouter {
 
     /* ---------- AI Mistake Notebook ---------- */
 
-    private String mistakesJson(User user, HttpExchange exchange) {
-        String id = user == null ? "" : user.getUserId();
+    private String mistakesJson(String id, HttpExchange exchange) {
         String query = exchange.getRequestURI().getQuery();
         boolean includeResolved = query == null || query.indexOf("resolved=0") < 0;
         Mistake[] items = mistakes.mistakesOf(id, "", includeResolved);
@@ -950,8 +960,7 @@ public class ApiRouter {
         return json.toString();
     }
 
-    private String mistakeStatus(User user, String body) throws ApiException {
-        String id = user == null ? "" : user.getUserId();
+    private String mistakeStatus(String id, String body) throws ApiException {
         String mistakeId = Json.textOf(body, "mistakeId");
         boolean resolved = Json.boolOf(body, "resolved", true);
         if (mistakes.setResolved(id, mistakeId, resolved)) {
@@ -960,8 +969,7 @@ public class ApiRouter {
         throw new ApiException(404, "That mistake entry was not found.", "MISTAKE_NOT_FOUND");
     }
 
-    private String mistakeDelete(User user, String body) throws ApiException {
-        String id = user == null ? "" : user.getUserId();
+    private String mistakeDelete(String id, String body) throws ApiException {
         String mistakeId = Json.textOf(body, "mistakeId");
         if (mistakes.delete(id, mistakeId)) {
             return "{\"deleted\":true,\"unresolvedCount\":" + mistakes.unresolvedCount(id) + "}";
@@ -971,8 +979,7 @@ public class ApiRouter {
 
     /* ---------- Personalized AI Revision Planner ---------- */
 
-    private String plannerJson(User user) {
-        String id = user == null ? "" : user.getUserId();
+    private String plannerJson(String id) {
         ExamGoal[] examList = planner.examsOf(id);
         RevisionTask[] taskList = planner.tasksOf(id, "");
         return "{\"exams\":" + examsArrayJson(examList)
@@ -980,8 +987,7 @@ public class ApiRouter {
                 + ",\"unresolvedMistakes\":" + mistakes.unresolvedCount(id) + "}";
     }
 
-    private String plannerCreateExam(User user, String body) throws ApiException {
-        String id = user == null ? "anon" : user.getUserId();
+    private String plannerCreateExam(String id, String body) throws ApiException {
         String subject = Json.textOf(body, "subject");
         String examDate = Json.textOf(body, "examDate");
         int dailyMinutes = Json.intOf(body, "dailyMinutes", 120);
@@ -997,8 +1003,7 @@ public class ApiRouter {
         }
     }
 
-    private String plannerRegenerate(User user, String body) throws ApiException {
-        String id = user == null ? "anon" : user.getUserId();
+    private String plannerRegenerate(String id, String body) throws ApiException {
         String examId = Json.textOf(body, "examId");
         ExamGoal goal = planner.findExam(examId);
         if (goal == null || !goal.getUserId().equals(id)) {
@@ -1008,8 +1013,7 @@ public class ApiRouter {
         return "{\"tasks\":" + tasksArrayJson(updated) + "}";
     }
 
-    private String plannerToggleTask(User user, String body) throws ApiException {
-        String id = user == null ? "anon" : user.getUserId();
+    private String plannerToggleTask(String id, String body) throws ApiException {
         String taskId = Json.textOf(body, "taskId");
         boolean done = Json.boolOf(body, "done", true);
         if (planner.setTaskDone(id, taskId, done)) {
@@ -1018,8 +1022,7 @@ public class ApiRouter {
         throw new ApiException(404, "Revision task not found.", "TASK_NOT_FOUND");
     }
 
-    private String plannerDeleteExam(User user, String body) throws ApiException {
-        String id = user == null ? "anon" : user.getUserId();
+    private String plannerDeleteExam(String id, String body) throws ApiException {
         String examId = Json.textOf(body, "examId");
         if (planner.deleteExam(id, examId)) {
             return "{\"deleted\":true}";
@@ -1027,8 +1030,7 @@ public class ApiRouter {
         throw new ApiException(404, "Exam plan not found.", "EXAM_NOT_FOUND");
     }
 
-    private String plannerAdvice(User user, String body) throws ApiException {
-        String id = user == null ? "anon" : user.getUserId();
+    private String plannerAdvice(String id, String body) throws ApiException {
         String examId = Json.textOf(body, "examId");
         ExamGoal goal = planner.findExam(examId);
         if (goal == null || !goal.getUserId().equals(id)) {

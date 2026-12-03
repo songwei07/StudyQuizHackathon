@@ -156,12 +156,12 @@
           '</div>' +
           '<span class="hint mono">' + escapeHtml(formatShortDate(m.recordedAt)) + '</span>' +
         '</div>' +
-        '<p class="mistake-q">' + escapeHtml(m.questionText) + '</p>' +
+        '<div class="mistake-q">' + formatRichText(m.questionText) + '</div>' +
         '<div class="mistake-answers">' +
-          '<div class="mistake-ans wrong"><span>Your answer</span><strong>' + escapeHtml(m.studentAnswer) + '</strong></div>' +
-          '<div class="mistake-ans right"><span>Correct answer</span><strong>' + escapeHtml(m.correctAnswer) + '</strong></div>' +
+          '<div class="mistake-ans wrong"><span>Your answer</span><strong>' + formatInlineMathAndCode(m.studentAnswer) + '</strong></div>' +
+          '<div class="mistake-ans right"><span>Correct answer</span><strong>' + formatInlineMathAndCode(m.correctAnswer) + '</strong></div>' +
         '</div>' +
-        (m.explanation ? '<p class="mistake-exp">' + escapeHtml(m.explanation) + '</p>' : '') +
+        (m.explanation ? '<div class="mistake-exp">' + formatRichText(m.explanation) + '</div>' : '') +
         '<div class="mistake-actions">' +
           '<button type="button" class="btn btn-secondary btn-sm mistake-toggle" data-id="' + escapeHtml(m.mistakeId) + '" data-resolved="' + (resolved ? '0' : '1') + '">' +
             (resolved ? 'Reopen' : 'Mark mastered') + '</button>' +

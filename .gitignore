@@ -1,4 +1,5 @@
 out/
+config.txt
 data/config.txt
 data/ai_log.txt
 data/ai_log*.txt

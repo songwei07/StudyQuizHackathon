@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyMate &mdash; Revision Planner</title>
-  <link rel="stylesheet" href="css/style.css?v=14">
+  <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
   <div id="site-header"></div>
@@ -50,9 +50,10 @@
             </div>
 
             <div class="form-group">
-              <label for="exam-topics">Syllabus topics (comma-separated, optional)</label>
+              <label for="exam-topics">Topics to include (type or click below to select)</label>
               <input type="text" id="exam-topics" maxlength="240" placeholder="e.g. Differentiation, Matrices, Integration">
-              <span class="hint">Leave blank to prioritize weak topics from your quiz history.</span>
+              <div id="planner-topic-picker" class="chip-row" aria-label="Quick topic selector"></div>
+              <span class="hint">Click chips to add/remove topics, or leave blank to auto-build blocks for this exam subject.</span>
             </div>
 
             <button type="submit" id="exam-submit" class="btn btn-primary btn-block btn-lg">

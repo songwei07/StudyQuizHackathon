@@ -34,6 +34,8 @@
   let finished = false;    // the quiz is being closed
   let timerId = null;
   let remaining = 0;
+  const answerHistory = {}; // index -> { given, result } so students can review previous questions
+  const flaggedMap = {};    // index -> true when flagged during this session
 
   /* ---------- building the answer controls ---------- */
 
@@ -49,7 +51,7 @@
       wrapper.innerHTML =
         '<input type="radio" name="answer" id="option-' + escapeHtml(option.id) + '" value="' + escapeHtml(option.id) + '">' +
         '<label for="option-' + escapeHtml(option.id) + '"><span class="option-letter">' + escapeHtml(option.id) + '</span>' +
-        '<span>' + escapeHtml(option.text) + '</span></label>';
+        '<span class="option-body">' + formatInlineMathAndCode(option.text) + '</span></label>';
       list.appendChild(wrapper);
     });
     return list;
@@ -99,7 +101,7 @@
       item.innerHTML =
         '<span class="order-position">' + (index + 1) + '</span>' +
         '<span class="order-grip" aria-hidden="true">&#8942;&#8942;</span>' +
-        '<span class="order-text">' + escapeHtml(option.text) + '</span>' +
+        '<span class="order-text">' + formatInlineMathAndCode(option.text) + '</span>' +
         '<span class="order-buttons">' +
           '<button type="button" class="btn btn-secondary btn-sm" data-move="up" aria-label="Move up">&uarr;</button>' +
           '<button type="button" class="btn btn-secondary btn-sm" data-move="down" aria-label="Move down">&darr;</button>' +
@@ -146,23 +148,115 @@
 
   function pad2(number) { return number < 10 ? '0' + number : String(number); }
 
+  function answeredCount() {
+    return Object.keys(answerHistory).length;
+  }
+
+  function unansweredIndices() {
+    const missing = [];
+    for (let i = 0; i < session.questions.length; i++) {
+      if (!answerHistory[i]) { missing.push(i); }
+    }
+    return missing;
+  }
+
   function updateProgress() {
-    $('#quiz-progress-text').textContent = 'QUESTION ' + pad2(current + 1) + ' / ' + pad2(session.questions.length);
+    const total = session.questions.length;
+    const done = answeredCount();
+    $('#quiz-progress-text').textContent = 'QUESTION ' + pad2(current + 1) + ' / ' + pad2(total);
     $('#quiz-score-text').textContent = correctCount + ' correct';
     const bar = $('#quiz-progress-bar');
-    bar.max = session.questions.length;
-    bar.value = current + (checked ? 1 : 0);
+    bar.max = total;
+    bar.value = done;
+    const navCount = $('#quiz-nav-count');
+    if (navCount) { navCount.textContent = done + ' / ' + total; }
+    const finishSideBtn = $('#finish-early-button');
+    if (finishSideBtn) {
+      finishSideBtn.textContent = done >= total ? 'Finish quiz' : ('Finish quiz (' + done + '/' + total + ')');
+      finishSideBtn.classList.toggle('btn-primary', done >= total);
+      finishSideBtn.classList.toggle('btn-secondary', done < total);
+    }
+    renderNavigator();
+  }
+
+  /** Render the right-hand Question Navigator grid so students can jump to & review any question. */
+  function renderNavigator() {
+    const grid = $('#quiz-nav-grid');
+    if (!grid || !session) { return; }
+    grid.innerHTML = session.questions.map(function (q, idx) {
+      const saved = answerHistory[idx];
+      const classes = ['q-tile'];
+      if (idx === current) { classes.push('is-current'); }
+      if (saved) { classes.push(saved.result.correct ? 'is-correct' : 'is-wrong'); }
+      if (flaggedMap[idx]) { classes.push('is-flagged'); }
+      const statusText = saved
+        ? (saved.result.correct ? 'correct' : 'incorrect')
+        : 'unanswered';
+      return '<button type="button" class="' + classes.join(' ') + '" data-q-index="' + idx + '"' +
+        (idx === current ? ' aria-current="step"' : '') +
+        ' aria-label="Question ' + (idx + 1) + ', ' + statusText + (flaggedMap[idx] ? ', flagged' : '') + '">' +
+        (idx + 1) + '</button>';
+    }).join('');
+
+    $all('.q-tile', grid).forEach(function (tile) {
+      tile.addEventListener('click', function () {
+        if (busy || finished) { return; }
+        const targetIndex = Number(tile.dataset.qIndex);
+        if (targetIndex !== current) {
+          current = targetIndex;
+          renderQuestion();
+        }
+      });
+    });
+  }
+
+  /** Re-apply a previously submitted answer into the rendered inputs when reviewing a past question. */
+  function restoreGivenAnswer(question, given) {
+    if (question.type === 'MCQ') {
+      const radio = $('input[name="answer"][value="' + CSS.escape(given) + '"]');
+      if (radio) { radio.checked = true; }
+    } else if (question.type === 'FIB') {
+      const input = $('#fib-input');
+      if (input) { input.value = given; }
+    } else {
+      const list = $('#order-list');
+      if (list && given) {
+        given.split(',').forEach(function (id) {
+          const item = $('.order-item[data-id="' + CSS.escape(id.trim()) + '"]', list);
+          if (item) { list.appendChild(item); }
+        });
+        updateOrderPositions();
+      }
+    }
+  }
+
+  function syncNavButtons() {
+    const total = session.questions.length;
+    const allDone = answeredCount() >= total;
+    const prevBtn = $('#prev-button');
+    const nextBtn = $('#next-button');
+    const checkBtn = $('#check-button');
+    const finishBtn = $('#finish-button');
+
+    if (prevBtn) { prevBtn.disabled = current === 0; }
+    if (nextBtn) { nextBtn.disabled = current >= total - 1; }
+    if (checkBtn) { checkBtn.classList.toggle('hidden', checked); }
+    if (finishBtn) {
+      // Show prominent Finish quiz button on the last question OR whenever every question is done
+      finishBtn.classList.toggle('hidden', !(allDone || (checked && current === total - 1)));
+    }
   }
 
   function renderQuestion() {
     const question = session.questions[current];
-    checked = false;
-    $('#flag-button').disabled = false; // each question can be flagged once
+    const saved = answerHistory[current];
+    checked = !!saved;
+    $('#flag-button').disabled = !!flaggedMap[current];
 
     $('#question-badges').innerHTML =
       '<span class="badge badge-info">' + escapeHtml(TYPE_LABELS[question.type] || question.type) + '</span>' +
       difficultyBadge(question.difficulty);
-    $('#question-text').textContent = question.text;
+    $('#question-text').innerHTML = formatRichText(question.text);
     $('#question-instructions').textContent = question.instructions || DEFAULT_INSTRUCTIONS[question.type] || '';
 
     const area = $('#answer-area');
@@ -171,14 +265,17 @@
     else if (question.type === 'FIB') { area.appendChild(buildFillInBlank()); }
     else { area.appendChild(buildOrdering(question)); }
 
-    hideBanner($('#feedback-panel'));
-    $('#feedback-panel').classList.add('hidden');
-    $('#check-button').classList.remove('hidden');
-    $('#next-button').classList.add('hidden');
-    updateProgress();
-
-    const firstInput = $('#fib-input');
-    if (firstInput) { firstInput.focus(); }
+    if (saved) {
+      restoreGivenAnswer(question, saved.given);
+      showFeedback(question, saved.result, saved.given, true);
+    } else {
+      hideBanner($('#feedback-panel'));
+      $('#feedback-panel').classList.add('hidden');
+      syncNavButtons();
+      updateProgress();
+      const firstInput = $('#fib-input');
+      if (firstInput) { firstInput.focus(); }
+    }
   }
 
   /** Read the student's current answer in the format the backend expects. */
@@ -220,25 +317,30 @@ function formatAiText(escaped) {
     }
   }
 
-  function showFeedback(question, result, given) {
+  function showFeedback(question, result, given, isReplay) {
     checked = true;
-    if (result.correct) { correctCount++; }
+    if (!isReplay) {
+      answerHistory[current] = { given: given, result: result };
+      if (result.correct) { correctCount++; }
+    }
     lockAnswerArea(question, result, given);
 
     const panel = $('#feedback-panel');
     panel.className = 'feedback-panel ' + (result.correct ? 'correct' : 'incorrect');
     panel.innerHTML =
-      '<p>Correct answer: <strong>' + escapeHtml(result.correctAnswer) + '</strong></p>' +
-      '<p>' + formatAiText(escapeHtml(result.explanation)) + '</p>' +
+      '<p>Correct answer: <strong>' + formatInlineMathAndCode(result.correctAnswer) + '</strong></p>' +
+      '<div class="feedback-rich">' + formatRichText(result.explanation) + '</div>' +
       (result.pointsEarned > 0 ? '<p class="hint">+' + escapeHtml(result.pointsEarned) + ' points</p>' : '');
     panel.classList.remove('hidden');
 
-    const isLast = current === session.questions.length - 1;
-    $('#next-button').textContent = isLast ? 'Finish quiz' : 'Next question';
-    $('#check-button').classList.add('hidden');
-    $('#next-button').classList.remove('hidden');
-    $('#next-button').focus();
+    syncNavButtons();
     updateProgress();
+    if (!isReplay) {
+      const nextFocus = !$('#finish-button').classList.contains('hidden')
+        ? $('#finish-button')
+        : $('#next-button');
+      if (nextFocus && !nextFocus.disabled) { nextFocus.focus(); }
+    }
   }
 
   $('#question-form').addEventListener('submit', async function (event) {
@@ -266,15 +368,75 @@ function formatAiText(escaped) {
     }
   });
 
+  /** Pure Next navigation: always advances by 1 question (never loops Finish). */
   function goNext() {
+    if (busy || finished) { return; }
     if (current < session.questions.length - 1) {
       current++;
       renderQuestion();
     } else {
+      requestFinish();
+    }
+  }
+
+  /**
+   * Dedicated Finish action:
+   * - If all questions are answered -> finishes immediately in 1 click (from ANY question).
+   * - If any questions were skipped -> shows a clear warning modal with Jump to Q# or Finish anyway.
+   */
+  let firstSkippedIndex = 0;
+  function requestFinish() {
+    if (busy || finished) { return; }
+    const missing = unansweredIndices();
+    if (missing.length === 0) {
+      finishQuiz(false);
+      return;
+    }
+    firstSkippedIndex = missing[0];
+    const labels = missing.map(function (idx) { return 'Q' + (idx + 1); }).join(', ');
+    const dialog = $('#finish-confirm-dialog');
+    if (dialog && typeof dialog.showModal === 'function') {
+      $('#finish-dialog-text').textContent =
+        'You still have ' + missing.length + ' unanswered question' + (missing.length === 1 ? '' : 's')
+        + ' (' + labels + '). Unanswered questions will be marked incorrect.';
+      $('#finish-jump-button').textContent = 'Go to Q' + (firstSkippedIndex + 1);
+      dialog.showModal();
+    } else {
       finishQuiz(false);
     }
   }
+
   $('#next-button').addEventListener('click', goNext);
+
+  if ($('#prev-button')) {
+    $('#prev-button').addEventListener('click', function () {
+      if (busy || finished || current <= 0) { return; }
+      current--;
+      renderQuestion();
+    });
+  }
+  if ($('#finish-button')) {
+    $('#finish-button').addEventListener('click', requestFinish);
+  }
+  if ($('#finish-early-button')) {
+    $('#finish-early-button').addEventListener('click', requestFinish);
+  }
+  if ($('#finish-dialog-close')) {
+    $('#finish-dialog-close').addEventListener('click', function () { $('#finish-confirm-dialog').close(); });
+  }
+  if ($('#finish-jump-button')) {
+    $('#finish-jump-button').addEventListener('click', function () {
+      $('#finish-confirm-dialog').close();
+      current = firstSkippedIndex;
+      renderQuestion();
+    });
+  }
+  if ($('#finish-confirm-button')) {
+    $('#finish-confirm-button').addEventListener('click', function () {
+      $('#finish-confirm-dialog').close();
+      finishQuiz(false);
+    });
+  }
 
   /* ---------- finishing ---------- */
 
@@ -282,7 +444,7 @@ function formatAiText(escaped) {
     if (finished) { return; }
     finished = true;
     clearInterval(timerId);
-    const button = $('#next-button');
+    const button = $('#finish-button') || $('#finish-early-button');
     setBusy(button, true, 'Finishing...');
     try {
       const result = await api.finishQuiz(session.sessionId);
@@ -343,9 +505,9 @@ function formatAiText(escaped) {
         '<span class="badge badge-muted">' + session.questions.length + ' questions</span>' +
         (session.timed ? '<span class="badge badge-warning">Timed</span>' : '<span class="badge badge-muted">Untimed</span>') +
         '<span class="badge">' + (config.source === 'BANK' ? 'Saved questions' : 'AI generated') + '</span>';
-      document.title = 'StudyQuiz - ' + session.topic;
+      document.title = 'StudyMate — ' + session.topic;
       setLoading($('#quiz-loading'), false);
-      $('#quiz-card').classList.remove('hidden');
+      $('#quiz-layout').classList.remove('hidden');
       renderQuestion();
       startTimer();
       // Bonus section under the quiz card: YouTube search links for this topic.
@@ -376,10 +538,14 @@ function formatAiText(escaped) {
     setBusy(button, true, 'Flagging...');
     try {
       const reply = await api.flagQuestion(session.sessionId, questionId);
+      flaggedMap[current] = true;
+      renderNavigator();
       showToast(reply.message || 'Question flagged.', 'success');
       button.disabled = true; // one flag per question
     } catch (error) {
       if (error.code === 'ALREADY_FLAGGED') {
+        flaggedMap[current] = true;
+        renderNavigator();
         showToast('You already flagged this question.', 'info');
         button.disabled = true;
       } else {

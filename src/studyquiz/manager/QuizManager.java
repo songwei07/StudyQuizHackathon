@@ -331,7 +331,9 @@ public class QuizManager {
                 + "FIB | question text with ______ blank | explanation | accepted answer\n"
                 + "ORDER | question text | explanation | item1 ; item2 ; item3 ; item4 (items in "
                 + "the CORRECT order)\n"
-                + "Every line: one question. No numbering, no extra commentary. Use plain text only: no markdown symbols, no LaTeX, no emoji.";
+                + "Every line: one question. No numbering, no extra commentary. "
+                + "For multi-line code inside question text, separate code lines with /N/ so each statement displays row by row. "
+                + "For math symbols, use clean Unicode (², ³, √, π, θ, ≤, ≥, ≠, ×, ÷, ±, →). No markdown symbols, no LaTeX, no emoji.";
         String reply = ai.ask(prompt);
         Question[] generated = parseAiQuestions(reply, topic, count);
         if (generated.length < 5) {
@@ -364,7 +366,9 @@ public class QuizManager {
                 + "FIB | question text with ______ blank | explanation | accepted answer\n"
                 + "ORDER | question text | explanation | item1 ; item2 ; item3 ; item4 (items in "
                 + "the CORRECT order)\n"
-                + "Every line: one question. No numbering, no extra commentary. Use plain text only: no markdown symbols, no LaTeX, no emoji.";
+                + "Every line: one question. No numbering, no extra commentary. "
+                + "For multi-line code inside question text, separate code lines with /N/ so each statement displays row by row. "
+                + "For math symbols, use clean Unicode (², ³, √, π, θ, ≤, ≥, ≠, ×, ÷, ±, →). No markdown symbols, no LaTeX, no emoji.";
         String reply = ai.ask(prompt);
         Question[] generated = parseAiQuestions(reply, "Revision", count);
         if (generated.length < 5) {
@@ -388,7 +392,9 @@ public class QuizManager {
                 + "FIB | question text with ______ blank | explanation | accepted answer\n"
                 + "ORDER | question text | explanation | item1 ; item2 ; item3 ; item4 (items in "
                 + "the CORRECT order)\n"
-                + "Every line: one question. No numbering, no extra commentary. Use plain text only: no markdown symbols, no LaTeX, no emoji.";
+                + "Every line: one question. No numbering, no extra commentary. "
+                + "For multi-line code inside question text, separate code lines with /N/ so each statement displays row by row. "
+                + "For math symbols, use clean Unicode (², ³, √, π, θ, ≤, ≥, ≠, ×, ÷, ±, →). No markdown symbols, no LaTeX, no emoji.";
         String reply = ai.ask(prompt);
         Question[] generated = parseAiQuestions(reply, material.suggestedTopic(), count);
         if (generated.length < 5) {
@@ -441,21 +447,33 @@ public class QuizManager {
         text = text.replaceAll("_([^_]{2,})_", "$1");
         // LaTeX delimiters
         text = text.replace("$$", "").replace("$", "");
-        // common LaTeX commands -> readable words/symbols
-        text = text.replace("\\frac", "fraction ");
-        text = text.replace("\\theta", "theta");
-        text = text.replace("\\pi", "pi");
-        text = text.replace("\\alpha", "alpha");
-        text = text.replace("\\beta", "beta");
-        text = text.replace("\\sqrt", "square root of ");
-        text = text.replace("\\times", " x ");
-        text = text.replace("\\div", " / ");
-        text = text.replace("\\pm", "+/-");
-        text = text.replace("\\leq", "<=");
-        text = text.replace("\\geq", ">=");
-        text = text.replace("\\neq", "!=");
-        text = text.replace("\\rightarrow", "->");
-        text = text.replace("\\infty", "infinity");
+        // Decode /N/ code line-break markers back to real newlines for row-by-row display
+        text = text.replace("/N/", "\n").replace("\\n", "\n");
+        // common LaTeX commands -> crisp Unicode math symbols
+        text = text.replaceAll("\\\\frac\\{([^}]+)\\}\\{([^}]+)\\}", "($1 / $2)");
+        text = text.replaceAll("\\\\sqrt\\{([^}]+)\\}", "√($1)");
+        text = text.replace("\\frac", "/");
+        text = text.replace("\\theta", "θ");
+        text = text.replace("\\pi", "π");
+        text = text.replace("\\alpha", "α");
+        text = text.replace("\\beta", "β");
+        text = text.replace("\\gamma", "γ");
+        text = text.replace("\\Delta", "Δ");
+        text = text.replace("\\sum", "∑");
+        text = text.replace("\\int", "∫");
+        text = text.replace("\\sqrt", "√");
+        text = text.replace("\\times", "×");
+        text = text.replace("\\cdot", "·");
+        text = text.replace("\\div", "÷");
+        text = text.replace("\\pm", "±");
+        text = text.replace("\\leq", "≤");
+        text = text.replace("\\le", "≤");
+        text = text.replace("\\geq", "≥");
+        text = text.replace("\\ge", "≥");
+        text = text.replace("\\neq", "≠");
+        text = text.replace("\\approx", "≈");
+        text = text.replace("\\rightarrow", "→");
+        text = text.replace("\\infty", "∞");
         text = text.replace("\\%", "%");
         // leftover stray backslash commands (\anything -> the word)
         text = text.replaceAll("\\\\([A-Za-z]+)", "$1");

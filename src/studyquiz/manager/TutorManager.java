@@ -32,23 +32,35 @@ public class TutorManager {
         this.mistakes = mistakes;
     }
 
-    /**
-     * Ask the AI Personal Tutor a question.
-     * mode: "HINT" (nudge without giving away the full answer) or "EXPLAIN" (full walkthrough).
-     * Returns [replyText, contextUsedLabel].
-     */
+    /** Backwards-compatible overload (single turn, no prior history). */
     public String[] askTutor(String userId, String question, String topic,
                              String materialId, String mode)
             throws InvalidInputException, AIServiceException {
+        return askTutor(userId, question, topic, materialId, mode, "");
+    }
+
+    /**
+     * Interactive multi-turn AI Personal Tutor.
+     * mode: "HINT" (guided hints before answer) or "EXPLAIN" (bite-sized teaching + check question).
+     * history: compact recent conversation transcript so the tutor evaluates the student's replies.
+     * Returns [replyText, contextUsedLabel].
+     */
+    public String[] askTutor(String userId, String question, String topic,
+                             String materialId, String mode, String history)
+            throws InvalidInputException, AIServiceException {
         String cleanQuestion = question == null ? "" : question.trim();
         if (cleanQuestion.isEmpty()) {
-            throw new InvalidInputException("Please enter a question for the AI tutor.");
+            throw new InvalidInputException("Please enter a message or question for the AI tutor.");
         }
         if (cleanQuestion.length() > 1000) {
             cleanQuestion = cleanQuestion.substring(0, 1000);
         }
         boolean hintMode = "HINT".equalsIgnoreCase(mode);
         String cleanTopic = topic == null ? "" : topic.trim();
+        String cleanHistory = history == null ? "" : history.trim();
+        if (cleanHistory.length() > 2600) {
+            cleanHistory = cleanHistory.substring(cleanHistory.length() - 2600);
+        }
 
         // 1. Optional uploaded study material context
         String materialExcerpt = "";
@@ -80,37 +92,99 @@ public class TutorManager {
             }
         }
 
-        // 3. Build tutor prompt
+        // 3. Build interactive conversational tutor prompt (NOT a long monologue/script!)
         StringBuilder prompt = new StringBuilder();
-        prompt.append("You are StudyMate, a patient university personal tutor.\n");
+        prompt.append("You are StudyMate, an interactive 1-on-1 university tutor having a real back-and-forth chat with a student.\n");
+        prompt.append("INTERACTION RULES (VERY IMPORTANT):\n");
+        prompt.append("- Do NOT write a long lecture script or essay. Keep each reply short and conversational (about 4 to 7 short lines).\n");
+        prompt.append("- If the student is answering your previous check question, FIRST tell them clearly if they got it right or gently guide them if they missed a part.\n");
+        prompt.append("- Teach ONE bite-sized concept or step at a time with one tiny concrete example if helpful.\n");
+        prompt.append("- ALWAYS end by asking the student ONE short interactive question (or checking if they want to try a quick problem) so they actively participate.\n");
+        prompt.append("- If showing code, put each statement on its own line (row by row).\n");
+        prompt.append("- For math, use clean Unicode symbols like x², √x, π, θ, ≤, ≥, ≠, ×, ÷, ± instead of LaTeX.\n");
+        prompt.append("- NEVER use markdown symbols like #, ##, ###, *, **, _, backticks, or ---.\n");
+
         if (!cleanTopic.isEmpty()) {
-            prompt.append("Focus topic: ").append(cleanTopic).append("\n");
+            prompt.append("Current topic: ").append(cleanTopic).append("\n");
         }
         if (weakSummary.length() > 0) {
-            prompt.append("Student's current weak areas from quiz history: ")
-                    .append(weakSummary).append(". Keep explanations extra clear on these.\n");
+            prompt.append("Student's weak areas from quiz history: ")
+                    .append(weakSummary).append(".\n");
         }
         if (!materialExcerpt.isEmpty()) {
-            prompt.append("Use the student's uploaded lecture notes below as your primary reference:\n")
+            prompt.append("Student's uploaded lecture notes (use as primary reference):\n")
                     .append(materialExcerpt).append("\n---\n");
         }
         if (hintMode) {
-            prompt.append("TEACHING MODE: HINT ONLY.\n")
-                    .append("Do NOT reveal the final answer directly. Give 2-3 clear guiding hints, "
-                            + "explain the core idea in plain language, and end with 1 short check question "
-                            + "so the student can work out the answer themselves.\n");
+            prompt.append("TEACHING MODE: HINT FIRST. Give a short guiding hint without spoiling the full answer, then ask a tiny follow-up question so the student discovers the answer.\n");
         } else {
-            prompt.append("TEACHING MODE: STEP-BY-STEP EXPLANATION.\n")
-                    .append("Explain the concept in simple, beginner-friendly language using short steps "
-                            + "and one concrete example. End with 1 short quick-check question to test understanding.\n");
+            prompt.append("TEACHING MODE: GUIDED EXPLANATION. Explain one small step clearly with a tiny example, then ask one short check question before moving on.\n");
         }
-        prompt.append("Formatting rule: Use clean plain text with short paragraphs (no markdown asterisks, no LaTeX, no emoji).\n\n");
-        prompt.append("Student question: ").append(cleanQuestion);
+        if (!cleanHistory.isEmpty()) {
+            prompt.append("\nRecent chat history:\n").append(cleanHistory).append("\n");
+        }
+        prompt.append("\nStudent's latest message: ").append(cleanQuestion);
 
         String reply = ai.ask(prompt.toString());
         if (reply == null || reply.trim().isEmpty()) {
             throw new AIServiceException("The AI tutor returned an empty response. Please try again.");
         }
-        return new String[] { reply.trim(), contextLabel };
+        return new String[] { cleanReadableText(reply), contextLabel };
+    }
+
+    /**
+     * Strip raw markdown clutter (### headings, **bold**, backticks, --- rules,
+     * leading * bullets) using basic String loops so tutor replies always read
+     * cleanly like human notes even if the AI ignores prompt rules.
+     */
+    public static String cleanReadableText(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String text = raw.replace("\r\n", "\n").replace('\r', '\n');
+        String[] lines = text.split("\n", -1);
+        StringBuilder out = new StringBuilder();
+        int blankRun = 0;
+
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            // Skip pure divider lines like --- or === or ***
+            if (line.matches("[-=*_]{3,}")) {
+                continue;
+            }
+            // Strip leading markdown heading hashes (e.g. "### Title" -> "Title")
+            while (line.startsWith("#")) {
+                line = line.substring(1).trim();
+            }
+            // Strip leading quote markers ("> ")
+            while (line.startsWith(">")) {
+                line = line.substring(1).trim();
+            }
+            // Convert markdown bullet markers ("* item" or "- item") into clean "• item"
+            if (line.startsWith("* ") || line.startsWith("- ")) {
+                line = "- " + line.substring(2).trim();
+            }
+            // Remove inline markdown punctuation (**bold**, __bold__, `code`, *italic*)
+            line = line.replace("**", "")
+                    .replace("__", "")
+                    .replace("```", "")
+                    .replace("`", "");
+            // Strip leftover single asterisks used for emphasis while keeping math like "2 * 3"
+            line = line.replaceAll("(?<=^|\\s)\\*([^\\s*][^*]*?)\\*(?=\\s|[.,!?;:]|$)", "$1");
+
+            if (line.isEmpty()) {
+                blankRun++;
+                if (blankRun <= 1 && out.length() > 0) {
+                    out.append('\n');
+                }
+            } else {
+                blankRun = 0;
+                if (out.length() > 0) {
+                    out.append('\n');
+                }
+                out.append(line);
+            }
+        }
+        return out.toString().trim();
     }
 }

@@ -24,6 +24,222 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * Pretty-print a Java/C-like/SQL snippet row-by-row with clean 2-space indentation.
+ * Preserves for(init; cond; step) headers and inline array literals like {1, 2, 3}.
+ */
+function formatCodeSnippet(rawCode) {
+  const src = String(rawCode || '').replace(/\r\n/g, '\n').trim();
+  if (!src) { return ''; }
+  // Already nicely multi-line? Just normalize indentation cleanly.
+  if (src.indexOf('\n') !== -1) {
+    const rawLines = src.split('\n');
+    let indent = 0;
+    const out = [];
+    rawLines.forEach(function (line) {
+      const trimmed = line.trim();
+      if (!trimmed) { return; }
+      if (trimmed.charAt(0) === '}') { indent = Math.max(0, indent - 1); }
+      out.push('  '.repeat(indent) + trimmed);
+      const opens = (trimmed.match(/\{/g) || []).length;
+      const closes = (trimmed.match(/\}/g) || []).length;
+      if (trimmed.charAt(0) === '}') {
+        indent = Math.max(0, indent + opens - Math.max(0, closes - 1));
+      } else {
+        indent = Math.max(0, indent + opens - closes);
+      }
+    });
+    return out.join('\n');
+  }
+
+  // Single-line squashed code -> split row by row while respecting strings & parentheses.
+  let out = '';
+  let indent = 0;
+  let parenDepth = 0;
+  let inQuote = '';
+  for (let i = 0; i < src.length; i++) {
+    const ch = src.charAt(i);
+    const prev = i > 0 ? src.charAt(i - 1) : '';
+    if (inQuote) {
+      out += ch;
+      if (ch === inQuote && prev !== '\\') { inQuote = ''; }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inQuote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === '(') { parenDepth++; out += ch; continue; }
+    if (ch === ')') { parenDepth = Math.max(0, parenDepth - 1); out += ch; continue; }
+
+    if (ch === '{') {
+      // Keep short array literals like {1, 2, 3} on one line
+      const rest = src.slice(i);
+      const closeIdx = rest.indexOf('}');
+      if (closeIdx > 0 && closeIdx < 48 && rest.slice(1, closeIdx).indexOf(';') === -1 && rest.slice(1, closeIdx).indexOf('{') === -1) {
+        out += rest.slice(0, closeIdx + 1);
+        i += closeIdx;
+        continue;
+      }
+      indent++;
+      out = out.replace(/[ \t]+$/, '') + ' {\n' + '  '.repeat(indent);
+      while (i + 1 < src.length && src.charAt(i + 1) === ' ') { i++; }
+      continue;
+    }
+    if (ch === '}') {
+      indent = Math.max(0, indent - 1);
+      out = out.replace(/[ \t]+$/, '');
+      if (out.length > 0 && out.charAt(out.length - 1) !== '\n') { out += '\n'; }
+      out += '  '.repeat(indent) + '}';
+      const nextChar = src.slice(i + 1).trim().charAt(0);
+      if (nextChar && nextChar !== ';' && nextChar !== ',' && nextChar !== ')') {
+        out += '\n' + '  '.repeat(indent);
+      }
+      while (i + 1 < src.length && src.charAt(i + 1) === ' ') { i++; }
+      continue;
+    }
+    if (ch === ';' && parenDepth === 0) {
+      out += ';';
+      if (i + 1 < src.length && src.slice(i + 1).trim().length > 0) {
+        out += '\n' + '  '.repeat(indent);
+      }
+      while (i + 1 < src.length && src.charAt(i + 1) === ' ') { i++; }
+      continue;
+    }
+    out += ch;
+  }
+  return out.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** True when a text fragment looks like a Java/C/SQL code snippet. */
+function looksLikeCode(text) {
+  return /\b(public\s+class|public\s+static|System\.out\.|for\s*\(|while\s*\(|if\s*\(|int\[\]|String\[\]|int\s+[a-zA-Z_]\w*\s*=|double\s+[a-zA-Z_]\w*\s*=|boolean\s+[a-zA-Z_]\w*\s*=|String\s+[a-zA-Z_]\w*\s*=|return\s+[^;]+;|SELECT\s+.+\s+FROM\s+)/i.test(text);
+}
+
+/** Format inline math symbols & inline code cleanly (safe: escapes HTML first). */
+function formatInlineMathAndCode(raw) {
+  let text = String(raw === undefined || raw === null ? '' : raw);
+  // Strip raw LaTeX / markdown delimiters
+  text = text
+    .replace(/\$\$/g, '')
+    .replace(/\$/g, '')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 / $2)')
+    .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+    .replace(/\bsqrt\(([^)]+)\)/gi, '√($1)')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\alpha\b/g, 'α')
+    .replace(/\\beta\b/g, 'β')
+    .replace(/\\infty\b/g, '∞')
+    .replace(/\\pm\b|\+\/-/g, '±')
+    .replace(/\\leq\b|\\le\b/g, '≤')
+    .replace(/\\geq\b|\\ge\b/g, '≥')
+    .replace(/\\neq\b/g, '≠')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\div\b/g, '÷')
+    .replace(/\\rightarrow\b|->/g, '→');
+
+  let safe = escapeHtml(text);
+
+  // Convert clean math comparisons outside code (<=, >=, !=)
+  if (!looksLikeCode(text)) {
+    safe = safe
+      .replace(/&lt;=/g, '≤')
+      .replace(/&gt;=/g, '≥')
+      .replace(/!=/g, '≠');
+  }
+
+  // Exponents: x^(n+1), x^2, 2^n -> superscripts
+  safe = safe
+    .replace(/([A-Za-z0-9)\]])\^\(([^)]+)\)/g, '$1<sup>$2</sup>')
+    .replace(/([A-Za-z0-9)\]])\^([0-9]+|[a-zA-Z])\b/g, '$1<sup>$2</sup>');
+
+  // Markdown bold/inline-code if any survived
+  safe = safe
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+
+  return safe;
+}
+
+/**
+ * Render rich educational text (questions, explanations, tutor turns, mistakes):
+ * - Separates prose from code cleanly and formats code row-by-row in a dark <pre> block
+ * - Converts math notation into clean superscripts and Unicode math symbols
+ * - Turns blank-line paragraphs and bullet lists into crisp structured HTML
+ */
+function formatRichText(raw) {
+  let text = String(raw === undefined || raw === null ? '' : raw)
+    .replace(/\r\n/g, '\n')
+    .replace(/\/N\//g, '\n')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^[-=*_]{3,}$/gm, '')
+    .trim();
+  if (!text) { return ''; }
+
+  // 1. Handle explicit fenced ```code``` blocks if present
+  if (text.indexOf('```') !== -1) {
+    const parts = text.split(/```(?:[a-zA-Z0-9_+-]+)?\n?/);
+    return parts.map(function (part, idx) {
+      if (idx % 2 === 1) {
+        return '<pre class="code-block"><code>' + escapeHtml(formatCodeSnippet(part)) + '</code></pre>';
+      }
+      return part.trim() ? formatRichText(part) : '';
+    }).join('');
+  }
+
+  // 2. Detect embedded single-line or multi-line code inside a question (e.g. "What is the output? int[] a = ...;")
+  const codeStartMatch = text.match(/(?:^|\n|[:?]\s+)(public\s+class|public\s+static|class\s+[A-Z]|int\[\]|String\[\]|int\s+[a-zA-Z_]\w*\s*=|double\s+[a-zA-Z_]\w*\s*=|boolean\s+[a-zA-Z_]\w*\s*=|String\s+[a-zA-Z_]\w*\s*=|for\s*\(|while\s*\(|if\s*\(|System\.out\.|SELECT\s+)/);
+  if (codeStartMatch && (text.indexOf(';') !== -1 || text.indexOf('{') !== -1 || /\bSELECT\b.+\bFROM\b/i.test(text))) {
+    const matchIndex = codeStartMatch.index + codeStartMatch[0].indexOf(codeStartMatch[1]);
+    const before = text.slice(0, matchIndex).trim();
+    let codePart = text.slice(matchIndex).trim();
+    let after = '';
+
+    // Check if there's trailing prose after the last ';' or '}' (e.g. "What does it print?")
+    const lastCodeChar = Math.max(codePart.lastIndexOf(';'), codePart.lastIndexOf('}'));
+    if (lastCodeChar > 0 && lastCodeChar < codePart.length - 1) {
+      const tail = codePart.slice(lastCodeChar + 1).trim();
+      if (tail.length > 0 && /[?]$|^[A-Z][a-z]+\s/.test(tail)) {
+        after = tail;
+        codePart = codePart.slice(0, lastCodeChar + 1).trim();
+      }
+    }
+
+    let html = '';
+    if (before) { html += formatProseBlocks(before); }
+    html += '<pre class="code-block"><code>' + escapeHtml(formatCodeSnippet(codePart)) + '</code></pre>';
+    if (after) { html += formatProseBlocks(after); }
+    return html;
+  }
+
+  return formatProseBlocks(text);
+}
+
+/** Format plain prose paragraphs and bullet lists with inline math & code styling. */
+function formatProseBlocks(text) {
+  const lines = String(text || '').split('\n');
+  const html = [];
+  let inList = false;
+  lines.forEach(function (rawLine) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (inList) { html.push('</ul>'); inList = false; }
+      return;
+    }
+    if (/^[-*\u2022]\s+/.test(line)) {
+      if (!inList) { html.push('<ul class="rich-list">'); inList = true; }
+      html.push('<li>' + formatInlineMathAndCode(line.replace(/^[-*\u2022]\s+/, '')) + '</li>');
+    } else {
+      if (inList) { html.push('</ul>'); inList = false; }
+      html.push('<p>' + formatInlineMathAndCode(line) + '</p>');
+    }
+  });
+  if (inList) { html.push('</ul>'); }
+  return html.join('');
+}
+
 /** Show a small popup message in the bottom-right corner. type: info | success | error */
 function showToast(message, type) {
   let container = $('#toast-container');

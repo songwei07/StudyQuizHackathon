@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyMate &mdash; Active Quiz</title>
-  <link rel="stylesheet" href="css/style.css?v=14">
+  <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
   <div id="site-header"></div>
@@ -33,41 +33,83 @@
 
     <div id="quiz-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Preparing your quiz... AI questions can take a few seconds.</div>
 
-    <section id="quiz-card" class="panel quiz-card hidden" aria-labelledby="quiz-title">
-      <div class="quiz-top">
-        <span id="quiz-title" class="pill">Quiz</span>
-        <span id="timer-chip" class="timer-chip hidden" role="timer" aria-live="off">
-          <span class="icon" data-icon="clock"></span>
-          <span><span id="timer-display">0:00</span> <span id="timer-label">left</span></span>
-        </span>
-      </div>
-      <div id="quiz-meta" class="quiz-meta"></div>
-
-      <progress id="quiz-progress-bar" value="0" max="1" aria-label="Quiz progress"></progress>
-      <div class="progress-text">
-        <span id="quiz-progress-text">QUESTION 01 / 01</span>
-        <span id="quiz-score-text">0 correct</span>
-      </div>
-
-      <form id="question-form" novalidate>
-        <div id="question-badges" class="quiz-meta"></div>
-        <h2 id="question-text" class="question-text"></h2>
-        <p id="question-instructions" class="question-instructions"></p>
-
-        <!-- The answer controls for the current question type are built here by quiz.js -->
-        <div id="answer-area"></div>
-
-        <!-- Instant feedback after "Check answer" -->
-        <div id="feedback-panel" class="feedback-panel hidden" aria-live="polite"></div>
-
-        <div class="quiz-nav">
-          <a href="study-quiz.html" id="quit-link" class="btn btn-secondary">Exit quiz</a>
-          <button type="button" id="flag-button" class="btn btn-secondary">Flag for review<span class="icon" data-icon="book"></span></button>
-          <button type="submit" id="check-button" class="btn btn-primary">Check answer</button>
-          <button type="button" id="next-button" class="btn btn-primary hidden">Next question<span class="icon arrow" data-icon="arrow"></span></button>
+    <div id="quiz-layout" class="quiz-layout hidden">
+      <section id="quiz-card" class="panel quiz-card" aria-labelledby="quiz-title">
+        <div class="quiz-top">
+          <span id="quiz-title" class="pill">Quiz</span>
+          <span id="timer-chip" class="timer-chip hidden" role="timer" aria-live="off">
+            <span class="icon" data-icon="clock"></span>
+            <span><span id="timer-display">0:00</span> <span id="timer-label">left</span></span>
+          </span>
         </div>
-      </form>
-    </section>
+        <div id="quiz-meta" class="quiz-meta"></div>
+
+        <progress id="quiz-progress-bar" value="0" max="1" aria-label="Quiz progress"></progress>
+        <div class="progress-text">
+          <span id="quiz-progress-text">QUESTION 01 / 01</span>
+          <span id="quiz-score-text">0 correct</span>
+        </div>
+
+        <form id="question-form" novalidate>
+          <div id="question-badges" class="quiz-meta"></div>
+          <div id="question-text" class="question-text"></div>
+          <p id="question-instructions" class="question-instructions"></p>
+
+          <!-- The answer controls for the current question type are built here by quiz.js -->
+          <div id="answer-area"></div>
+
+          <!-- Instant feedback after "Check answer" -->
+          <div id="feedback-panel" class="feedback-panel hidden" aria-live="polite"></div>
+
+          <div class="quiz-nav">
+            <div class="row-actions">
+              <a href="study-quiz.html" id="quit-link" class="btn btn-ghost btn-sm">Exit</a>
+              <button type="button" id="prev-button" class="btn btn-secondary" disabled>&larr; Previous</button>
+              <button type="button" id="next-button" class="btn btn-secondary">Next &rarr;</button>
+            </div>
+            <div class="row-actions">
+              <button type="button" id="flag-button" class="btn btn-secondary">Flag<span class="icon" data-icon="book"></span></button>
+              <button type="submit" id="check-button" class="btn btn-primary">Check answer</button>
+              <button type="button" id="finish-button" class="btn btn-primary hidden">Finish quiz<span class="icon arrow" data-icon="arrow"></span></button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- Live Question Navigator Dashboard (jump to & review any question) -->
+      <aside id="quiz-navigator" class="panel quiz-nav-panel" aria-label="Question navigator">
+        <div class="quiz-nav-head">
+          <h2>Questions</h2>
+          <span id="quiz-nav-count" class="mono">0 / 0</span>
+        </div>
+        <p class="quiz-nav-hint">Click any number to review previous questions or jump ahead.</p>
+        <div id="quiz-nav-grid" class="quiz-nav-grid" role="navigation" aria-label="Question list"></div>
+        <div class="quiz-nav-legend">
+          <span><i class="dot-legend current"></i>Current</span>
+          <span><i class="dot-legend correct"></i>Correct</span>
+          <span><i class="dot-legend wrong"></i>Wrong</span>
+          <span><i class="dot-legend flagged"></i>Flagged</span>
+        </div>
+        <button type="button" id="finish-early-button" class="btn btn-secondary btn-block btn-sm">Finish quiz</button>
+      </aside>
+    </div>
+
+    <!-- Confirmation dialog if user clicks Finish quiz with unanswered questions -->
+    <dialog id="finish-confirm-dialog" aria-labelledby="finish-dialog-title">
+      <div class="dialog-body">
+        <div class="dialog-head">
+          <h2 id="finish-dialog-title">Unanswered questions left</h2>
+          <button type="button" id="finish-dialog-close" class="dialog-close" aria-label="Close">
+            <span class="icon" data-icon="close"></span>
+          </button>
+        </div>
+        <p id="finish-dialog-text" class="dialog-reason"></p>
+        <div class="row-actions" style="justify-content:flex-end;margin-top:20px">
+          <button type="button" id="finish-jump-button" class="btn btn-primary">Go to first skipped</button>
+          <button type="button" id="finish-confirm-button" class="btn btn-danger">Finish anyway</button>
+        </div>
+      </div>
+    </dialog>
 
     <!-- Learning videos for the current topic (YouTube SEARCH links built by Java) -->
     <section id="topic-videos" class="panel quiz-card hidden" aria-labelledby="topic-videos-intro">

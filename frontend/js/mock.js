@@ -54,12 +54,12 @@
   // MCQ: options = choices, answer = letter. FIB: answers = accepted answers.
   // ORDER: options = items listed in the CORRECT order (the "backend" shuffles them).
   const POOL = [
-    { id: 'D1', type: 'MCQ', topic: 'Java OOP', difficulty: 'EASY', text: 'Which keyword creates a new object in Java?',
-      options: ['new', 'create', 'make', 'object'], answer: 'A',
-      explanation: 'The new keyword allocates memory for the object and calls its constructor. Java has no create, make or object keyword for this.' },
-    { id: 'D2', type: 'MCQ', topic: 'Java OOP', difficulty: 'MEDIUM', text: 'Which concept lets a subclass provide its own version of a method inherited from its parent?',
-      options: ['Method overriding', 'Method overloading', 'Encapsulation', 'Type casting'], answer: 'A',
-      explanation: 'Overriding replaces the parent version in the subclass. Overloading is several methods with the same name but different parameters in one class.' },
+    { id: 'D1', type: 'MCQ', topic: 'Java OOP', difficulty: 'EASY', text: 'What does the following Java code print?\nint[] nums = {2, 4, 6};\nint sum = 0;\nfor (int i = 0; i < nums.length; i++) {\n  sum += nums[i];\n}\nSystem.out.println(sum);',
+      options: ['12', '6', '10', 'ArrayIndexOutOfBoundsException'], answer: 'A',
+      explanation: 'The loop visits nums[0] = 2, nums[1] = 4, and nums[2] = 6, so sum becomes 2 + 4 + 6 = 12.' },
+    { id: 'D2', type: 'MCQ', topic: 'Java OOP', difficulty: 'MEDIUM', text: 'For the quadratic equation x^2 - 5x + 6 = 0, what are the roots where x <= 3?',
+      options: ['x = 2 and x = 3', 'x = -2 and x = -3', 'x = 1 and x = 6', 'x = sqrt(6)'], answer: 'A',
+      explanation: 'Factoring x^2 - 5x + 6 = (x - 2)(x - 3) = 0 gives x = 2 and x = 3, both satisfying x <= 3.' },
     { id: 'D3', type: 'FIB', topic: 'Java OOP', difficulty: 'EASY', text: 'A class that cannot be instantiated and may contain abstract methods is called an ______ class.',
       answers: ['abstract'], explanation: 'An abstract class is declared with the abstract keyword. Subclasses must implement its abstract methods.' },
     { id: 'D4', type: 'ORDER', topic: 'Java OOP', difficulty: 'MEDIUM', text: 'Put these steps for creating and using an object in the correct order.',
@@ -447,11 +447,19 @@
       case 'POST /api/tutor/ask': {
         if (!body.question || !String(body.question).trim()) { fail('Please enter a question for the AI tutor.'); }
         const hint = String(body.mode || '').toUpperCase() === 'HINT';
+        const hasHistory = !!(body.history && String(body.history).trim());
+        const topicName = (body.topic && String(body.topic).trim()) || 'Java Arrays';
+        let reply;
+        if (!hasHistory) {
+          reply = hint
+            ? 'Let us learn ' + topicName + ' one step at a time.\nIn Java, arrays start counting at index 0, so the first element is always at position 0.\nint[] scores = {80, 90, 95};\nSystem.out.println(scores[0]);\nQuick check: which index gives you 95 in scores?'
+            : 'Let us walk through ' + topicName + ' step by step.\nAn array stores fixed-size values of the same type starting at index 0:\nint[] scores = {80, 90, 95};\nSystem.out.println(scores[0]);\nBecause 80 is at index 0 and 90 is at index 1, the last valid index is always length - 1.\nQuick check: what does scores[2] print?';
+        } else {
+          reply = 'Nice follow-up! You are thinking along the right lines.\nRemember the rule: for an array of length n, valid indexes are 0 <= i <= n - 1.\nint last = scores[scores.length - 1];\nSystem.out.println(last);\nQuick check: if an array has length 5, what happens if you access index 5?';
+        }
         return {
-          reply: hint
-            ? 'Hint (demo mode): Break the problem into smaller steps and check what index starts at 0. Quick check: what is the last valid index of an array of length 5?'
-            : 'Step-by-step (demo mode): In Java, an array stores fixed-size elements of one type starting at index 0. Example: int[] scores = {80, 90, 95}; scores[0] is 80. Quick check: how would you access 95?',
-          contextLabel: body.materialId ? 'Grounded in your uploaded file (demo)' : 'General study mode',
+          reply: reply,
+          contextLabel: body.materialId ? 'Grounded in your uploaded file (demo)' : ('Interactive session · ' + topicName),
           mode: hint ? 'HINT' : 'EXPLAIN'
         };
       }
@@ -482,14 +490,17 @@
       }
 
       case 'POST /api/planner/exam': {
-        const exam = { examId: 'EX' + Date.now(), subject: body.subject || 'Exam', examDate: body.examDate || dateString(7), daysLeft: 7, dailyMinutes: Number(body.dailyMinutes) || 120, topics: body.topics || '', createdAt: nowStamp() };
+        const subjectName = (body.subject || 'Exam').trim();
+        const exam = { examId: 'EX' + Date.now(), subject: subjectName, examDate: body.examDate || dateString(7), daysLeft: 7, dailyMinutes: Number(body.dailyMinutes) || 120, topics: body.topics || '', createdAt: nowStamp() };
         state.exams = state.exams || [];
         state.tasks = state.tasks || [];
         state.exams.unshift(exam);
-        const list = (body.topics ? body.topics.split(',') : ['Database Management', 'Java OOP']).map(function (t) { return t.trim(); }).filter(Boolean);
+        const list = body.topics && body.topics.trim()
+          ? body.topics.split(',').map(function (t) { return t.trim(); }).filter(Boolean)
+          : [subjectName + ' — Core concepts', subjectName + ' — Worked examples', subjectName + ' — Timed recap quiz'];
         const per = Math.max(15, Math.round(exam.dailyMinutes / Math.max(1, list.length)));
         const created = list.map(function (t, i) {
-          return { taskId: 'RT' + Date.now() + '_' + i, examId: exam.examId, topic: t, minutes: per, priority: i === 0 ? 'HIGH' : 'MEDIUM', reason: i === 0 ? 'Weak topic prioritized from Knowledge Gap Tracker' : 'Scheduled syllabus focus', done: false, plannedDate: dateString(0) };
+          return { taskId: 'RT' + Date.now() + '_' + i, examId: exam.examId, topic: t, minutes: per, priority: i === 0 ? 'HIGH' : (i === 1 ? 'MEDIUM' : 'LOW'), reason: i === 0 ? 'Highest-priority focus block for ' + subjectName : 'Scheduled study block', done: false, plannedDate: dateString(0) };
         });
         state.tasks = created.concat(state.tasks);
         saveState();

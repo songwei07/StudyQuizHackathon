@@ -67,10 +67,10 @@ public class AIHelper {
     /** Pause between retry rounds (free-tier 503s clear within seconds). */
     private static final long RETRY_PAUSE_MS = 8000;
 
-    /** The API key, loaded once from config.txt. */
-    private final String apiKey;
+    /** The API key, loaded from data/config.txt (or root config.txt). */
+    private String apiKey;
 
-    /** True when the last call failed; used to avoid hammering a dead service. */
+    /** True when the last call failed due to an invalid key; cleared if config.txt changes. */
     private boolean unavailable;
 
     /** Create the helper and load the API key from data/config.txt. */
@@ -79,88 +79,112 @@ public class AIHelper {
         this.unavailable = false;
     }
 
-    /** True when there is no usable API key. */
-    public boolean hasApiKey() {
+    /** True when a usable API key exists in data/config.txt (or config.txt). */
+    public synchronized boolean hasApiKey() {
+        refreshKeyFromConfig();
         return apiKey != null && !apiKey.trim().isEmpty();
     }
 
+    /** Re-read config.txt so dropping in or updating a key takes effect without a restart. */
+    private synchronized void refreshKeyFromConfig() {
+        String latest = loadApiKey();
+        if (latest != null && !latest.equals(apiKey)) {
+            this.apiKey = latest;
+            this.unavailable = false;
+        } else if (latest == null) {
+            this.apiKey = null;
+        }
+    }
+
     /**
-     * Load the API key from data/config.txt.
-     * Accepted formats (one line only):
+     * Load the API key from data/config.txt (falling back to config.txt in the
+     * project root). Accepted formats (one line only):
      *   sk-...
+     *   AIza...
      *   key=sk-...
      *   api_key=sk-...
      */
     private String loadApiKey() {
-        try {
-            Path path = Paths.get(FileStore.DATA_DIR, CONFIG_FILE);
+        Path[] candidates = {
+                Paths.get(FileStore.DATA_DIR, CONFIG_FILE),
+                Paths.get(CONFIG_FILE)
+        };
+        for (int i = 0; i < candidates.length; i++) {
+            Path path = candidates[i];
             if (!Files.exists(path)) {
-                return null;
+                continue;
             }
-            for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
-                String trimmed = line.trim();
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                    continue;
+            try {
+                for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
+                    String trimmed = line.trim();
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                        continue;
+                    }
+                    int eq = trimmed.indexOf('=');
+                    String value = eq >= 0 ? trimmed.substring(eq + 1) : trimmed;
+                    if (!value.trim().isEmpty()) {
+                        return value.trim();
+                    }
                 }
-                int eq = trimmed.indexOf('=');
-                String value = eq >= 0 ? trimmed.substring(eq + 1) : trimmed;
-                return value.trim();
+            } catch (IOException error) {
+                System.err.println("Could not read " + path + ": " + error.getMessage());
             }
-        } catch (IOException error) {
-            System.err.println("Could not read " + CONFIG_FILE + ": " + error.getMessage());
         }
         return null;
     }
 
     /**
      * Send one prompt to the AI and return its answer text.
-     * Tries the ILMU API models first, then the Gemini free tier as a
-     * fallback: when one provider is overloaded or unreachable, the next
-     * is tried, with one retry round after a short pause.
-     * Throws AIServiceException when everything failed. Callers catch
-     * it and show a fallback message - the app keeps running.
+     * Routes directly by the key stored in config.txt (AIza... -> Gemini,
+     * otherwise -> ILMU) so a Gemini key never triggers an ILMU 401 lockout.
+     * Throws AIServiceException when the key is missing/invalid or unreachable.
      */
     public String ask(String prompt) throws AIServiceException {
+        refreshKeyFromConfig();
         if (!hasApiKey()) {
             throw new AIServiceException(
                     "No AI API key found. Put your key in data/config.txt (see README).");
         }
         if (unavailable) {
-            // Recent call already failed; fail fast so the app stays responsive.
-            throw new AIServiceException("The AI service is not available right now.");
+            throw new AIServiceException(
+                    "The AI API key in data/config.txt was rejected. Check or update your key.");
         }
 
+        boolean geminiKey = apiKey.startsWith("AIza");
         String lastProblem = null;
 
-        // Round 1: every model once. Round 2: retry after a short pause.
+        // Round 1: try models for the configured provider. Round 2: retry after a short pause.
         for (int round = 0; round < 2; round++) {
-            for (int m = 0; m < ILMU_MODELS.length; m++) {
-                try {
-                    String answer = callIlmu(ILMU_MODELS[m], prompt);
-                    if (answer != null && !answer.isEmpty()) {
-                        logReply(prompt, answer);
-                        return answer;
-                    }
-                } catch (AIServiceException error) {
-                    lastProblem = "ILMU " + error.getMessage();
-                    if (isAuthError(error.getMessage())) {
-                        markUnavailable();
-                        throw error;
+            if (geminiKey) {
+                for (int m = 0; m < GEMINI_MODELS.length; m++) {
+                    try {
+                        String answer = callGemini(GEMINI_MODELS[m], prompt);
+                        if (answer != null && !answer.isEmpty()) {
+                            logReply(prompt, answer);
+                            return answer;
+                        }
+                    } catch (AIServiceException error) {
+                        lastProblem = "Gemini " + error.getMessage();
+                        if (isAuthError(error.getMessage())) {
+                            markUnavailable();
+                            throw error;
+                        }
                     }
                 }
-            }
-            for (int m = 0; m < GEMINI_MODELS.length; m++) {
-                try {
-                    String answer = callGemini(GEMINI_MODELS[m], prompt);
-                    if (answer != null && !answer.isEmpty()) {
-                        logReply(prompt, answer);
-                        return answer;
-                    }
-                } catch (AIServiceException error) {
-                    lastProblem = "Gemini " + error.getMessage();
-                    if (isAuthError(error.getMessage())) {
-                        // A broken Gemini key is not fatal: ILMU remains.
-                        break;
+            } else {
+                for (int m = 0; m < ILMU_MODELS.length; m++) {
+                    try {
+                        String answer = callIlmu(ILMU_MODELS[m], prompt);
+                        if (answer != null && !answer.isEmpty()) {
+                            logReply(prompt, answer);
+                            return answer;
+                        }
+                    } catch (AIServiceException error) {
+                        lastProblem = "ILMU " + error.getMessage();
+                        if (isAuthError(error.getMessage())) {
+                            markUnavailable();
+                            throw error;
+                        }
                     }
                 }
             }
