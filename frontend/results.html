@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQuiz - Results</title>
-  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
   <div id="site-header"></div>
@@ -38,6 +38,15 @@
       <div class="row-actions" style="justify-content:center">
         <a href="study-quiz.html" class="btn btn-primary">Keep learning<span class="icon arrow" data-icon="arrow"></span></a>
         <a href="progress.html" class="btn btn-secondary">View progress</a>
+      </div>
+
+      <!-- Revision quiz from the questions this student got wrong -->
+      <div id="revise-box" class="revise-box hidden">
+        <div>
+          <h2>Turn your mistakes into revision.</h2>
+          <p>You got <strong id="revise-count">0</strong> question<span id="revise-plural">s</span> wrong. Generate a fresh quiz that retests those same concepts.</p>
+        </div>
+        <button type="button" id="revise-button" class="btn btn-lime"><span class="icon" data-icon="play"></span>Revise wrong questions<span class="icon arrow" data-icon="arrow"></span></button>
       </div>
 
       <!-- Guests cannot appear on the leaderboard -->

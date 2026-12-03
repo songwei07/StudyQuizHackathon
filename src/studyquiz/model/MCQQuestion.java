@@ -24,8 +24,10 @@ public class MCQQuestion extends Question {
 
     /**
      * Create an MCQ question.
-     * rawOptions is a comma-separated list of option texts; the first
-     * one must be the CORRECT one (the quiz shuffles for the student).
+     * rawOptions is a semicolon-separated list of option texts; when no
+     * answerLetter is given the FIRST option is the correct one (the AI
+     * format) and the options are shuffled so the correct answer lands
+     * on a random letter instead of always A.
      */
     public MCQQuestion(String id, String topic, String difficulty, String text,
                        String explanation, String rawOptions, String answerLetter) {
@@ -39,14 +41,34 @@ public class MCQQuestion extends Question {
             this.optionTexts[i] = parts[i].trim();
         }
         this.optionCount = count;
-        // Default answer: first option (A). Used when the AI lists options
-        // with the correct one first; an explicit letter overrides it.
+
         if (answerLetter != null && !answerLetter.trim().isEmpty()) {
+            // Explicit letter (a saved bank question): options keep their
+            // stored order so the letter stays meaningful.
             this.answerLetter = answerLetter.trim().toUpperCase();
         } else {
-            this.answerLetter = "A";
+            // AI format: option 1 is correct. Shuffle ONLY the texts;
+            // the letters stay fixed to their positions (A = position 0,
+            // B = position 1, ...). Track where the correct text lands
+            // and take that position's letter as the answer.
+            int correctIndex = 0;
+            for (int i = count - 1; i > 0; i--) {
+                int j = RANDOM.nextInt(i + 1);
+                String tempText = optionTexts[i];
+                optionTexts[i] = optionTexts[j];
+                optionTexts[j] = tempText;
+                if (correctIndex == i) {
+                    correctIndex = j;
+                } else if (correctIndex == j) {
+                    correctIndex = i;
+                }
+            }
+            this.answerLetter = optionIds[correctIndex];
         }
     }
+
+    /** Shared shuffler for the option display order (never used for scoring). */
+    private static final java.util.Random RANDOM = new java.util.Random();
 
     public int getOptionCount() {
         return optionCount;

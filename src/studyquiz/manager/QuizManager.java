@@ -76,8 +76,14 @@ public class QuizManager {
             if (materialId == null || materials.findById(materialId) == null) {
                 throw new InvalidInputException("Upload a study file first.");
             }
+        } else if (cleanSource.equals("WRONG")) {
+            // Revision quiz: the topic field carries the wrong-question
+            // data collected by the results page.
+            if (topic == null || topic.trim().isEmpty()) {
+                throw new InvalidInputException(
+                        "No wrong questions to revise. Finish a quiz first.");
+            }
         } else {
-            // Any other source falls through to AI generation.
             if (topic == null || topic.trim().isEmpty()) {
                 throw new InvalidInputException("Please enter a topic.");
             }
@@ -87,6 +93,8 @@ public class QuizManager {
         if (cleanSource.equals("MATERIAL")) {
             StudyMaterial material = materials.findById(materialId);
             chosen = generateFromMaterial(material, cleanDifficulty, count);
+        } else if (cleanSource.equals("WRONG")) {
+            chosen = generateRevision(topic, cleanDifficulty, count);
         } else {
             chosen = generateWithAi(topic, cleanDifficulty, count);
         }
@@ -95,11 +103,18 @@ public class QuizManager {
         // A request without a valid user id still works: it plays as an
         // anonymous guest whose history cannot be tracked.
         String userId = user == null ? "anon" : user.getUserId();
+        // The session's display topic: revision quizzes get a clean
+        // "Revision" label instead of the raw wrong-question data.
+        String displayTopic;
+        if (cleanSource.equals("MATERIAL")) {
+            displayTopic = materials.findById(materialId).suggestedTopic();
+        } else if (cleanSource.equals("WRONG")) {
+            displayTopic = "Revision quiz";
+        } else {
+            displayTopic = topic.trim();
+        }
         QuizSession session = new QuizSession(sessionId, userId, chosen,
-                cleanSource.equals("MATERIAL")
-                        ? materials.findById(materialId).suggestedTopic()
-                        : topic.trim(),
-                cleanDifficulty, timed, cleanSource, materialId);
+                displayTopic, cleanDifficulty, timed, cleanSource, materialId);
         addSession(session);
         return session;
     }
@@ -240,7 +255,9 @@ public class QuizManager {
 
     /**
      * Finish a quiz: compute the summary, save the attempt to history
-     * and remove the session.
+     * and remove the session. The questions the student got wrong are
+     * copied BEFORE the session is removed, so the results page can
+     * offer a revision quiz on exactly those.
      */
     public Attempt finishQuiz(User user, String sessionId) throws QuestionNotFoundException {
         QuizSession session = findSession(sessionId);
@@ -248,6 +265,9 @@ public class QuizManager {
             throw new QuestionNotFoundException(
                     "This quiz session has expired. Please start a new quiz.");
         }
+        // Copy the wrong questions out while the session still exists.
+        this.lastWrongQuestions = session.wrongQuestions();
+
         boolean member = user != null && user.isMember();
         int bonus = member ? 5 : 0; // finishing bonus for members
         int totalPoints = session.getPointsEarned() + bonus;
@@ -262,6 +282,18 @@ public class QuizManager {
         progress.addAttempt(attempt);
         removeSession(sessionId);
         return attempt;
+    }
+
+    /**
+     * The wrong questions of the quiz that was finished LAST (same
+     * user thread). Read by the HTTP layer right after finishQuiz;
+     * replaced by every new finish.
+     */
+    private Question[] lastWrongQuestions = new Question[0];
+
+    /** The wrong questions of the most recently finished quiz. */
+    public Question[] lastWrongQuestions() {
+        return lastWrongQuestions;
     }
 
     /* ================= AI generation ================= */
@@ -294,10 +326,42 @@ public class QuizManager {
         return generated;
     }
 
+    /**
+     * Revision quiz: the AI writes NEW questions that test the SAME
+     * concepts as the questions this student answered wrongly. The
+     * topic parameter carries the wrong-question data (question text
+     * and correct answer, one per line) collected at quiz finish.
+     */
+    private Question[] generateRevision(String wrongData, String difficulty, int count)
+            throws AIServiceException {
+        String data = wrongData.length() > 8000 ? wrongData.substring(0, 8000) : wrongData;
+        String prompt = "A university student answered these quiz questions WRONGLY. "
+                + "Create " + count + " NEW questions that test the SAME concepts and "
+                + "knowledge as these, so the student can revise them. Do not copy the "
+                + "questions: rephrase and test the same ideas from different angles.\n"
+                + "Questions the student got wrong (format: question -> correct answer):\n"
+                + data + "\n\n"
+                + "Difficulty: " + ("ANY".equals(difficulty) ? "mixed" : difficulty.toLowerCase()) + ".\n"
+                + "Answer with exactly " + count + " lines, nothing else. Each line must follow "
+                + "one of these formats exactly:\n"
+                + "MCQ | question text | explanation | option1 ; option2 ; option3 ; option4  "
+                + "(option1 is the CORRECT answer; add a 5th option if useful)\n"
+                + "FIB | question text with ______ blank | explanation | accepted answer\n"
+                + "ORDER | question text | explanation | item1 ; item2 ; item3 ; item4 (items in "
+                + "the CORRECT order)\n"
+                + "Every line: one question. No numbering, no extra commentary.";
+        String reply = ai.ask(prompt);
+        Question[] generated = parseAiQuestions(reply, "Revision", count);
+        if (generated.length < 5) {
+            throw new AIServiceException(
+                    "The AI returned too few valid questions. Please try again.");
+        }
+        return generated;
+    }
+
     /** Generate questions from an uploaded study material. */
     private Question[] generateFromMaterial(StudyMaterial material, String difficulty, int count)
-            throws AIServiceException {
-        String text = materials.textOf(material);
+            throws AIServiceException {        String text = materials.textOf(material);
         String excerpt = text.length() > 8000 ? text.substring(0, 8000) : text;
         String prompt = "Create " + count + " quiz questions based ONLY on this study material:\n"
                 + excerpt + "\n\n"

@@ -22,6 +22,9 @@ public class QuizSession {
     /** True when the answer to each question was already checked. */
     private final boolean[] answered;
 
+    /** True when each answered question was answered CORRECTLY. */
+    private final boolean[] correct;
+
     /** The topic, difficulty and source this quiz was started with. */
     private final String topic;
     private final String difficulty;
@@ -48,6 +51,7 @@ public class QuizSession {
         this.questions = questions;
         this.questionCount = questions.length;
         this.answered = new boolean[questionCount];
+        this.correct = new boolean[questionCount];
         this.topic = topic;
         this.difficulty = difficulty;
         this.timed = timed;
@@ -96,12 +100,13 @@ public class QuizSession {
      * Returns true the first time this question is answered; false when
      * it was already answered before (no double scoring).
      */
-    public boolean recordAnswer(int questionIndex, boolean correct, boolean member) {
+    public boolean recordAnswer(int questionIndex, boolean correctAnswer, boolean member) {
         if (questionIndex < 0 || questionIndex >= questionCount || answered[questionIndex]) {
             return false;
         }
         answered[questionIndex] = true;
-        if (correct) {
+        correct[questionIndex] = correctAnswer;
+        if (correctAnswer) {
             correctCount++;
             if (member) {
                 pointsEarned += questions[questionIndex].points();
@@ -114,6 +119,30 @@ public class QuizSession {
     public boolean isAnswered(int questionIndex) {
         return questionIndex >= 0 && questionIndex < questionCount
                 && answered[questionIndex];
+    }
+
+    /**
+     * The questions this student got WRONG (or skipped), as a fresh
+     * exact-size array. Called when the quiz finishes, before the
+     * session is removed, so the results page can offer a revision
+     * quiz on exactly these questions.
+     */
+    public Question[] wrongQuestions() {
+        int wrongCount = 0;
+        for (int i = 0; i < questionCount; i++) {
+            if (answered[i] && !correct[i]) {
+                wrongCount++;
+            }
+        }
+        Question[] wrong = new Question[wrongCount];
+        int index = 0;
+        for (int i = 0; i < questionCount; i++) {
+            if (answered[i] && !correct[i]) {
+                wrong[index] = questions[i];
+                index++;
+            }
+        }
+        return wrong;
     }
 
     /** True when every question has been answered. */

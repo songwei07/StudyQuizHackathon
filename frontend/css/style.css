@@ -752,3 +752,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px); 
 
 /* ---------- retry buttons in history tables ---------- */
 .retry-button { white-space: nowrap; }
+
+/* ---------- revise wrong questions box (results page) ---------- */
+.revise-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 20px; border: 1px solid #2c3a22; border-radius: 14px; background: #16220f; }
+.revise-box h2 { font-size: 17px; font-weight: 600; color: #e8e6d9; }
+.revise-box p { margin-top: 6px; font-size: 13px; color: #a8b394; }

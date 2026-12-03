@@ -502,6 +502,23 @@ public class ApiRouter {
             String message = member
                     ? "Nice work! Your points were added to the leaderboard."
                     : "Sign up to earn points and appear on the leaderboard.";
+
+            // The wrong questions, copied before the session was removed,
+            // so the results page can offer a revision quiz.
+            Question[] wrong = quizzes.lastWrongQuestions();
+            StringBuilder wrongJson = new StringBuilder();
+            for (int i = 0; i < wrong.length; i++) {
+                if (wrongJson.length() > 0) {
+                    wrongJson.append(',');
+                }
+                wrongJson.append("{\"text\":\"").append(Json.escape(wrong[i].getText()))
+                        .append("\",\"correctAnswer\":\"")
+                        .append(Json.escape(wrong[i].correctAnswerText()))
+                        .append("\",\"explanation\":\"")
+                        .append(Json.escape(wrong[i].getExplanation()))
+                        .append("\"}");
+            }
+
             return "{\"topic\":\"" + Json.escape(attempt.getTopic())
                     + "\",\"difficulty\":\"" + Json.escape(attempt.getDifficulty())
                     + "\",\"total\":" + attempt.getTotal()
@@ -510,7 +527,8 @@ public class ApiRouter {
                     + ",\"secondsTaken\":" + attempt.getSecondsTaken()
                     + ",\"pointsEarned\":" + attempt.getPointsEarned()
                     + ",\"countsForLeaderboard\":" + member
-                    + ",\"message\":\"" + Json.escape(message) + "\"}";
+                    + ",\"message\":\"" + Json.escape(message) + "\""
+                    + ",\"wrongQuestions\":[" + wrongJson + "]}";
         } catch (QuestionNotFoundException error) {
             throw new ApiException(404, error.getMessage(), "QUESTION_NOT_FOUND");
         }

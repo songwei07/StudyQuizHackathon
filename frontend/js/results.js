@@ -23,6 +23,28 @@
   $('#result-card').classList.remove('hidden');
   if (result.timedOut) { $('#timeout-banner').classList.remove('hidden'); }
 
+  /* ---------- revise the wrong questions ---------- */
+  const wrong = result.wrongQuestions || [];
+  if (wrong.length > 0) {
+    $('#revise-count').textContent = wrong.length;
+    $('#revise-plural').textContent = wrong.length === 1 ? '' : 's';
+    $('#revise-box').classList.remove('hidden');
+    $('#revise-button').addEventListener('click', function () {
+      // One line per wrong question: "question -> correct answer".
+      // The Java backend builds the revision prompt from this data.
+      const data = wrong.map(function (q) {
+        return q.text + ' -> ' + q.correctAnswer;
+      }).join('\n');
+      launchQuiz({
+        source: 'WRONG',
+        topic: data,
+        difficulty: 'ANY',
+        count: Math.min(10, Math.max(5, wrong.length + 2)),
+        timed: false
+      });
+    });
+  }
+
   // Guests are invited to sign up; the backend already refused them leaderboard points.
   if (!result.countsForLeaderboard) {
     $('#guest-prompt').classList.remove('hidden');
