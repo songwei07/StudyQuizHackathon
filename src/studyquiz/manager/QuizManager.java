@@ -468,7 +468,9 @@ public class QuizManager {
             if (options.length < 2 || text.isEmpty()) {
                 return null;
             }
-            return new MCQQuestion(id, topic, difficulty, text, explanation, payload, "A");
+            // No explicit letter: the constructor shuffles the options
+            // and places the correct answer on a random letter.
+            return new MCQQuestion(id, topic, difficulty, text, explanation, payload, null);
         }
         if (type.equals("FIB")) {
             if (text.isEmpty() || payload.trim().isEmpty()) {
