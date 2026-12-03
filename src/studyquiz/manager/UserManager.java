@@ -57,7 +57,7 @@ public class UserManager {
     }
 
     /** Find a user by id with a loop; returns null when absent. */
-    public User findById(String userId) {
+    public synchronized User findById(String userId) {
         if (userId == null) {
             return null;
         }
@@ -70,7 +70,7 @@ public class UserManager {
     }
 
     /** Find a member by username (loop search). */
-    public User findByUsername(String username) {
+    public synchronized User findByUsername(String username) {
         if (username == null) {
             return null;
         }
@@ -83,7 +83,7 @@ public class UserManager {
     }
 
     /** Create a new guest user with a unique id. */
-    public User createGuest() {
+    public synchronized User createGuest() {
         String id = "G" + System.currentTimeMillis() % 100000;
         while (findById(id) != null) {
             id = id + "0";
@@ -106,7 +106,7 @@ public class UserManager {
      * When guestId is given, the guest's earlier attempts are re-attached
      * to the new account (ProgressManager.reassignAttempts).
      */
-    public User register(String displayName, String username, String password, String guestId)
+    public synchronized User register(String displayName, String username, String password, String guestId)
             throws InvalidInputException, DuplicateUserException {
         if (username == null || !username.matches("[A-Za-z0-9]{3,20}")) {
             throw new InvalidInputException("Username must be 3-20 letters or digits.");
@@ -117,15 +117,16 @@ public class UserManager {
         if (findByUsername(username) != null) {
             throw new DuplicateUserException("That username is already taken.");
         }
+        if (userCount >= MAX_USERS) {
+            throw new InvalidInputException("Maximum user limit reached on this server.");
+        }
         String id = "U" + nextMemberNumber();
         User member = new User(id, "MEMBER",
                 displayName == null || displayName.trim().isEmpty() ? username : displayName.trim(),
                 username, hashPassword(password));
-        if (userCount < MAX_USERS) {
-            users[userCount] = member;
-            userCount++;
-            save();
-        }
+        users[userCount] = member;
+        userCount++;
+        save();
         return member;
     }
 
@@ -156,20 +157,24 @@ public class UserManager {
      * format), the user is logged in AND the stored password is
      * upgraded to a hash on disk.
      */
-    public User login(String username, String password) throws LoginFailedException {
+    public synchronized User login(String username, String password) throws LoginFailedException {
         User user = findByUsername(username);
-        if (user == null) {
+        if (user == null || password == null) {
             throw new LoginFailedException("Wrong username or password.");
         }
         String stored = user.getPassword();
         if (isHashed(stored)) {
-            // Normal path: compare hash with hash.
-            if (!stored.equals(hashPassword(password))) {
+            // Normal path: constant-time hash comparison.
+            byte[] expected = stored.getBytes(StandardCharsets.UTF_8);
+            byte[] actual = hashPassword(password).getBytes(StandardCharsets.UTF_8);
+            if (!MessageDigest.isEqual(expected, actual)) {
                 throw new LoginFailedException("Wrong username or password.");
             }
         } else {
             // Legacy plain-text account: accept once, then upgrade to a hash.
-            if (!stored.equals(password)) {
+            if (!MessageDigest.isEqual(
+                    stored.getBytes(StandardCharsets.UTF_8),
+                    password.getBytes(StandardCharsets.UTF_8))) {
                 throw new LoginFailedException("Wrong username or password.");
             }
             user = upgradeLegacyPassword(user, password);
@@ -223,7 +228,7 @@ public class UserManager {
     }
 
     /** Total registered members (for reports). */
-    public int memberCount() {
+    public synchronized int memberCount() {
         int count = 0;
         for (int i = 0; i < userCount; i++) {
             if (users[i].isMember()) {
@@ -234,7 +239,7 @@ public class UserManager {
     }
 
     /** All members as a fresh exact-size array (for the leaderboard). */
-    public User[] allMembers() {
+    public synchronized User[] allMembers() {
         User[] members = new User[memberCount()];
         int index = 0;
         for (int i = 0; i < userCount; i++) {

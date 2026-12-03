@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQuiz - Overview</title>
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
   <div id="site-header"></div>
@@ -12,7 +12,6 @@
   <main class="site-main" id="main-content">
     <div class="page-heading">
       <div>
-        <p class="eyebrow"><span class="eyebrow-dot"></span>A little better, every day</p>
         <h1>Practice quizzes from any topic or your notes.</h1>
         <p id="welcome-message" class="page-sub">StudyQuiz writes the questions, checks every answer in Java, and keeps your progress on this computer. No account needed to start.</p>
       </div>
@@ -20,20 +19,23 @@
 
     <div id="dashboard-error" class="banner error hidden" role="alert"></div>
 
-    <div style="display:grid;gap:28px">
-      <!-- Upload hero: the one action that starts everything -->
+    <div class="dash-stack">
+      <!-- Upload hero: bespoke midnight desk artwork + primary action -->
       <section id="hero" class="hero" aria-label="Upload study materials">
         <div class="hero-bg" aria-hidden="true"></div>
         <div class="hero-shade" aria-hidden="true"></div>
 
         <div class="hero-copy">
-          <span class="hero-pill"><span class="icon" data-icon="spark"></span>Quiz yourself on anything</span>
-          <h2>Upload your notes.<br>Get a quiz with<br>a little <span class="hl">curiosity.<svg viewBox="0 0 240 12" fill="none" aria-hidden="true"><path d="M2 9Q120-4 238 5" stroke="#c3de87" stroke-width="2" stroke-linecap="round"/></svg></span></h2>
-          <p class="lede">Drop a PDF, PowerPoint or text file. StudyQuiz reads it, writes the questions and explains every answer. Your history is kept on this computer.</p>
+          <h2>Upload your notes.<br>Get a quiz with<br>real <span class="hl">clarity.<svg viewBox="0 0 240 12" fill="none" aria-hidden="true"><path d="M2 9Q120-3 238 5" stroke="#d4f07d" stroke-width="2.5" stroke-linecap="round"/></svg></span></h2>
+          <p class="lede">Drop a PDF, PowerPoint or text file. StudyQuiz reads it, generates practice questions, and explains every answer.</p>
           <div class="hero-actions">
             <a href="materials.html" id="upload-materials-link" class="btn btn-lime"><span class="icon" data-icon="upload"></span>Upload study materials<span class="icon arrow" data-icon="arrow"></span></a>
             <a href="study-quiz.html" class="hero-link"><span class="icon" data-icon="book"></span>Or type a topic</a>
-            <span class="hero-note"><span class="icon" data-icon="check"></span>No sign-up needed</span>
+          </div>
+          <div class="hero-meta-strip">
+            <span><span class="icon" data-icon="layers"></span>PDF &middot; PPTX &middot; TXT</span>
+            <span><span class="icon" data-icon="check"></span>Instant Java grading</span>
+            <span><span class="icon" data-icon="shield"></span>No sign-up needed</span>
           </div>
         </div>
       </section>
@@ -50,7 +52,7 @@
             </div>
             <div class="table-wrapper">
               <table id="history-table">
-                <thead><tr><th scope="col">Date</th><th scope="col">Topic</th><th scope="col">Questions</th><th scope="col">Score</th><th scope="col"></th></tr></thead>
+                <thead><tr><th scope="col">Date</th><th scope="col">Topic</th><th scope="col">Questions</th><th scope="col">Score</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
                 <tbody id="history-body"></tbody>
               </table>
             </div>
@@ -79,6 +81,28 @@
                 <span class="streak-count" id="streak-count">0</span>
                 <span class="streak-caption">day<span id="streak-plural">s</span> in a row</span>
               </div>
+            </div>
+            <p class="streak-foot" id="streak-foot">Finish one quiz a day to keep your study streak alive.</p>
+          </section>
+
+          <!-- StudyMate Focus: Upcoming Exam + Mistake Notebook + AI Tutor -->
+          <section class="panel focus-panel" aria-labelledby="focus-title">
+            <div class="focus-head">
+              <h2 id="focus-title">Today&rsquo;s study focus</h2>
+              <a href="planner.html" class="text-link" style="min-height:0">Planner</a>
+            </div>
+            <div id="focus-exam" class="focus-body">
+              <p class="muted">No exam scheduled yet. Set an exam date to get a weighted daily plan.</p>
+            </div>
+            <div class="focus-links">
+              <a href="progress.html#mistake-notebook" id="focus-mistakes-link" class="focus-row">
+                <span><span class="icon" data-icon="target"></span>Mistake Notebook</span>
+                <span id="focus-mistakes-count" class="badge badge-muted">0 open</span>
+              </a>
+              <a href="tutor.html" class="focus-row">
+                <span><span class="icon" data-icon="message"></span>Ask AI Personal Tutor</span>
+                <span class="icon" data-icon="arrow"></span>
+              </a>
             </div>
           </section>
 

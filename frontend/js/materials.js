@@ -32,16 +32,19 @@
     try {
       const data = await api.videoSuggestions(material.materialId);
       list.innerHTML = (data.suggestions || []).map(function (s) {
+        const watchUrl = escapeHtml(safeHttpUrl(s.watchUrl));
+        const thumbUrl = escapeHtml(safeHttpUrl(s.thumbnailUrl));
+        const title = escapeHtml(s.title);
         return '<li class="video-card">' +
-          '<a class="video-thumb" href="' + escapeHtml(s.watchUrl) + '" target="_blank" rel="noopener noreferrer">' +
-            '<img src="' + escapeHtml(s.thumbnailUrl) + '" alt="' + escapeHtml(s.title) + '" loading="lazy" onerror="this.style.display=\'none\'">' +
-            '<span class="video-play"><span class="icon">' + iconSvg('play') + '</span></span>' +
+          '<a class="video-thumb" href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Watch ' + title + ' on YouTube">' +
+            '<img src="' + thumbUrl + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
+            '<span class="video-play" aria-hidden="true"><span class="icon">' + iconSvg('play') + '</span></span>' +
           '</a>' +
           '<div class="video-info">' +
-            '<strong class="video-title">' + escapeHtml(s.title) + '</strong>' +
+            '<strong class="video-title">' + title + '</strong>' +
             '<small class="video-channel">' + escapeHtml(s.channel) + '</small>' +
             '<small class="video-why">' + escapeHtml(s.why) + '</small>' +
-            '<a class="btn btn-secondary btn-sm video-watch" href="' + escapeHtml(s.watchUrl) +
+            '<a class="btn btn-secondary btn-sm video-watch" href="' + watchUrl +
               '" target="_blank" rel="noopener noreferrer">Watch on YouTube' +
               '<span class="icon arrow" data-icon="arrow"></span></a>' +
           '</div>' +

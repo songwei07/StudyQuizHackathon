@@ -210,7 +210,7 @@ public class AIHelper {
                             String headerValue) throws AIServiceException {
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(urlText);
+            URL url = java.net.URI.create(urlText).toURL();
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");

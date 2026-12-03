@@ -15,9 +15,12 @@ import com.sun.net.httpserver.HttpServer;
 import studyquiz.ai.AIHelper;
 import studyquiz.manager.FlagManager;
 import studyquiz.manager.MaterialManager;
+import studyquiz.manager.MistakeManager;
 import studyquiz.manager.ProgressManager;
 import studyquiz.manager.QuestionBank;
 import studyquiz.manager.QuizManager;
+import studyquiz.manager.RevisionPlannerManager;
+import studyquiz.manager.TutorManager;
 import studyquiz.manager.UserManager;
 import studyquiz.util.Json;
 
@@ -34,6 +37,12 @@ public class QuizServer {
 
     /** The port the website and API share. */
     public static final int PORT = 8765;
+
+    /** Maximum HTTP request body accepted by the server (6 MB: 5 MB upload + headroom). */
+    private static final int MAX_REQUEST_BYTES = 6 * 1024 * 1024;
+
+    /** Canonical root directory for static frontend files. */
+    private static final Path FRONTEND_ROOT = Paths.get("frontend").toAbsolutePath().normalize();
 
     /** Content types by file extension. */
     private static final String[] EXTENSIONS = {
@@ -56,7 +65,15 @@ public class QuizServer {
 
     public QuizServer(UserManager users, QuestionBank bank, ProgressManager progress,
                       MaterialManager materials, QuizManager quizzes, FlagManager flags) {
-        this.router = new ApiRouter(users, bank, progress, materials, quizzes, flags);
+        this(users, bank, progress, materials, quizzes, flags,
+                new MistakeManager(), new RevisionPlannerManager(), null);
+    }
+
+    public QuizServer(UserManager users, QuestionBank bank, ProgressManager progress,
+                      MaterialManager materials, QuizManager quizzes, FlagManager flags,
+                      MistakeManager mistakes, RevisionPlannerManager planner, TutorManager tutor) {
+        this.router = new ApiRouter(users, bank, progress, materials, quizzes,
+                flags, mistakes, planner, tutor);
     }
 
     /** Start the server on the given port. */
@@ -85,11 +102,15 @@ public class QuizServer {
         public void handle(HttpExchange exchange) throws IOException {
             String method = exchange.getRequestMethod();
             String path = exchange.getRequestURI().getPath();
-            // The body is read ONCE here; uploads need the raw bytes,
-            // JSON endpoints need the text form of the same bytes.
+            // The body is read ONCE here with a hard size cap to prevent OOM DoS;
+            // uploads need the raw bytes, JSON endpoints need the UTF-8 text form.
             byte[] rawBody;
             try (InputStream in = exchange.getRequestBody()) {
-                rawBody = in.readAllBytes();
+                rawBody = readBounded(in, MAX_REQUEST_BYTES);
+            }
+            if (rawBody == null) {
+                sendJson(exchange, 413, "{\"error\":\"Request body is too large (max 6 MB).\"}");
+                return;
             }
             String body = new String(rawBody, StandardCharsets.UTF_8);
             Headers headers = exchange.getRequestHeaders();
@@ -110,9 +131,34 @@ public class QuizServer {
         }
     }
 
+    /** Read up to maxBytes from a stream; returns null if the stream exceeds the cap. */
+    private byte[] readBounded(InputStream in, int maxBytes) throws IOException {
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int total = 0;
+        int read;
+        while ((read = in.read(chunk)) >= 0) {
+            total += read;
+            if (total > maxBytes) {
+                return null;
+            }
+            buffer.write(chunk, 0, read);
+        }
+        return buffer.toByteArray();
+    }
+
+    /** Add baseline security headers to every HTTP response. */
+    private void applySecurityHeaders(HttpExchange exchange) {
+        Headers responseHeaders = exchange.getResponseHeaders();
+        responseHeaders.set("X-Content-Type-Options", "nosniff");
+        responseHeaders.set("X-Frame-Options", "DENY");
+        responseHeaders.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    }
+
     /** Send a JSON reply with the right status. */
     private void sendJson(HttpExchange exchange, int status, String json) throws IOException {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        applySecurityHeaders(exchange);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
@@ -127,23 +173,37 @@ public class QuizServer {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
             String path = exchange.getRequestURI().getPath();
-            if (path.equals("/")) {
+            if (path == null || path.equals("/")) {
                 path = "/index.html";
             }
-            // Basic protection: no ".." may leave the frontend folder.
-            if (path.contains("..")) {
-                sendFile(exchange, 400, "text/plain", "Bad request.".getBytes(StandardCharsets.UTF_8));
+            // Strip all leading slashes so paths like "//etc/passwd" cannot resolve
+            // outside the frontend root, and reject traversal attempts.
+            String relative = path;
+            while (relative.startsWith("/")) {
+                relative = relative.substring(1);
+            }
+            if (relative.isEmpty()) {
+                relative = "index.html";
+            }
+            if (relative.contains("..") || relative.indexOf('\\') >= 0 || relative.indexOf('\0') >= 0) {
+                sendFile(exchange, 400, "text/plain; charset=utf-8",
+                        "Bad request.".getBytes(StandardCharsets.UTF_8));
                 return;
             }
-            Path filePath = Paths.get("frontend").resolve(path.substring(1)).normalize();
+            Path filePath = FRONTEND_ROOT.resolve(relative).normalize();
+            if (!filePath.startsWith(FRONTEND_ROOT)) {
+                sendFile(exchange, 400, "text/plain; charset=utf-8",
+                        "Bad request.".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
             if (!Files.exists(filePath) || Files.isDirectory(filePath)) {
                 // Unknown page -> serve the app's own 404 text.
                 sendFile(exchange, 404, "text/plain; charset=utf-8",
-                        ("Page not found: " + path).getBytes(StandardCharsets.UTF_8));
+                        "Page not found.".getBytes(StandardCharsets.UTF_8));
                 return;
             }
             byte[] bytes = Files.readAllBytes(filePath);
-            sendFile(exchange, 200, typeOf(path), bytes);
+            sendFile(exchange, 200, typeOf(relative), bytes);
         }
     }
 
@@ -161,6 +221,7 @@ public class QuizServer {
     /** Send raw bytes with a content type. */
     private void sendFile(HttpExchange exchange, int status, String contentType, byte[] bytes)
             throws IOException {
+        applySecurityHeaders(exchange);
         exchange.getResponseHeaders().set("Content-Type", contentType);
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {

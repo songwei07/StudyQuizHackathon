@@ -76,6 +76,10 @@ data/                all .txt data files (created on first run)
 | `material_<id>.txt` | the full extracted text of one uploaded file |
 | `config.txt` | the AI API key (one line; never commit it) |
 | `ai_log.txt` | `timestamp\|prompt excerpt\|AI answer` — every AI reply shown to a user is logged here |
+| `flags.txt` | `flagId\|userId\|questionId\|topic\|difficulty\|questionText\|correctAnswer\|flaggedAt` |
+| `mistakes.txt` | `mistakeId\|userId\|topic\|difficulty\|questionText\|studentAnswer\|correctAnswer\|explanation\|status\|recordedAt` |
+| `exams.txt` | `examId\|userId\|subject\|examDate\|dailyMinutes\|topicsCsv\|createdAt` |
+| `revision_tasks.txt` | `taskId\|userId\|examId\|topic\|minutes\|priority\|reason\|done\|plannedDate` |
 | `progress_report_<userId>.txt` | generated progress report |
 
 ## Assignment requirement map

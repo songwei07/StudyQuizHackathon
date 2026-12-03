@@ -28,6 +28,9 @@ public class MaterialManager {
 
     private static final int MAX_MATERIALS = 500;
 
+    /** Hard cap on decompressed bytes from a single ZIP/PDF stream (prevents zip/deflate bombs). */
+    private static final int MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024;
+
     /** Material array + counter (STRICT assignment rule). */
     private StudyMaterial[] materials;
     private int materialCount;
@@ -58,7 +61,7 @@ public class MaterialManager {
     }
 
     /** Find a material by id (loop search). */
-    public StudyMaterial findById(String materialId) {
+    public synchronized StudyMaterial findById(String materialId) {
         if (materialId == null) {
             return null;
         }
@@ -71,7 +74,7 @@ public class MaterialManager {
     }
 
     /** This user's materials, newest first, as a fresh array. */
-    public StudyMaterial[] materialsOf(String userId) {
+    public synchronized StudyMaterial[] materialsOf(String userId) {
         int count = 0;
         for (int i = 0; i < materialCount; i++) {
             if (materials[i].getUserId().equals(userId)) {
@@ -95,15 +98,37 @@ public class MaterialManager {
         return FileStore.readText(material.getTextFile());
     }
 
+    /** Strip directory paths and control characters from an uploaded filename. */
+    private String sanitizeFileName(String rawName) {
+        if (rawName == null) {
+            return "";
+        }
+        String name = rawName.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        StringBuilder clean = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c >= 32 && c != 127) {
+                clean.append(c);
+            }
+        }
+        String trimmed = clean.toString().trim();
+        return trimmed.length() > 140 ? trimmed.substring(trimmed.length() - 140) : trimmed;
+    }
+
     /**
      * Store an uploaded file: extract its text and register the material.
      * kind is decided from the file name. Throws UnsupportedFileException
      * for wrong file types and InvalidInputException for empty/oversized
      * or unreadable files.
      */
-    public StudyMaterial store(String userId, String fileName, byte[] bytes)
+    public synchronized StudyMaterial store(String userId, String fileName, byte[] bytes)
             throws UnsupportedFileException, InvalidInputException {
-        String kind = kindOf(fileName);
+        String safeFileName = sanitizeFileName(fileName);
+        String kind = kindOf(safeFileName);
         if (kind == null) {
             throw new UnsupportedFileException(
                     "Unsupported file type. Upload a PDF, PPTX or TXT file.");
@@ -137,7 +162,7 @@ public class MaterialManager {
             System.out.println("Warning: " + error.getMessage());
         }
 
-        StudyMaterial material = new StudyMaterial(materialId, userId, fileName, kind,
+        StudyMaterial material = new StudyMaterial(materialId, userId, safeFileName, kind,
                 text.length(), FileStore.timestamp(), textFile);
         if (materialCount < MAX_MATERIALS) {
             materials[materialCount] = material;
@@ -185,19 +210,19 @@ public class MaterialManager {
     /** Pull every <a:t>value</a:t> out of the PPTX (a ZIP of XML files). */
     private String extractPptxText(byte[] bytes) {
         StringBuilder text = new StringBuilder();
-        try {
-            java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
-                    new ByteArrayInputStream(bytes));
+        int remainingBudget = MAX_DECOMPRESSED_BYTES;
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(bytes))) {
             java.util.zip.ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
+            while ((entry = zip.getNextEntry()) != null && remainingBudget > 0) {
                 String name = entry.getName();
                 if (name.startsWith("ppt/slides/slide") && name.endsWith(".xml")) {
-                    String xml = readStreamText(zip);
+                    String xml = readStreamText(zip, remainingBudget);
+                    remainingBudget -= xml.length();
                     collectBetween(xml, "<a:t>", "</a:t>", text);
                     text.append('\n');
                 }
             }
-            zip.close();
         } catch (IOException error) {
             return "";
         }
@@ -234,15 +259,18 @@ public class MaterialManager {
         return cleaned.toString();
     }
 
-    /** Read a whole stream as UTF-8 text. */
-    private String readStreamText(InputStream stream) throws IOException {
-        StringBuilder out = new StringBuilder();
+    /** Read a stream as UTF-8 text up to maxBytes (prevents zip/deflate bombs). */
+    private String readStreamText(InputStream stream, int maxBytes) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
+        int total = 0;
         int read;
-        while ((read = stream.read(buffer)) >= 0) {
-            out.append(new String(buffer, 0, read, StandardCharsets.UTF_8));
+        while (total < maxBytes
+                && (read = stream.read(buffer, 0, Math.min(buffer.length, maxBytes - total))) >= 0) {
+            out.write(buffer, 0, read);
+            total += read;
         }
-        return out.toString();
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     /** Collect every occurrence of start...end into the builder. */
@@ -299,13 +327,10 @@ public class MaterialManager {
 
     /** Try to decompress a stream chunk; returns null when not deflated. */
     private String inflate(String compressed) {
-        try {
-            byte[] data = compressed.getBytes(StandardCharsets.ISO_8859_1);
-            InflaterInputStream inflater = new InflaterInputStream(
-                    new ByteArrayInputStream(data));
-            String result = readStreamText(inflater);
-            inflater.close();
-            return result;
+        byte[] data = compressed.getBytes(StandardCharsets.ISO_8859_1);
+        try (InflaterInputStream inflater = new InflaterInputStream(
+                new ByteArrayInputStream(data))) {
+            return readStreamText(inflater, MAX_DECOMPRESSED_BYTES);
         } catch (Exception error) {
             return null;
         }

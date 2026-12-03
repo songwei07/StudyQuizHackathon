@@ -132,10 +132,21 @@ function fillSelect(select, items, firstOption) {
   });
 }
 
+/** Return the URL only when it uses http:// or https://; otherwise '#' to prevent javascript: injection. */
+function safeHttpUrl(url) {
+  const text = String(url || '').trim();
+  return /^https?:\/\//i.test(text) ? text : '#';
+}
+
 /** Offer a block of text as a downloadable .txt file through a link element. */
 function offerDownload(linkElement, fileName, text) {
+  if (linkElement.dataset.blobUrl) {
+    URL.revokeObjectURL(linkElement.dataset.blobUrl);
+  }
   const blob = new Blob([text], { type: 'text/plain' });
-  linkElement.href = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
+  linkElement.dataset.blobUrl = url;
+  linkElement.href = url;
   linkElement.download = fileName;
   linkElement.classList.remove('hidden');
 }

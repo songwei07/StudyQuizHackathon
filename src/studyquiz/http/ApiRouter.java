@@ -11,15 +11,21 @@ import studyquiz.exceptions.QuestionNotFoundException;
 import studyquiz.exceptions.UnsupportedFileException;
 import studyquiz.manager.FlagManager;
 import studyquiz.manager.MaterialManager;
+import studyquiz.manager.MistakeManager;
 import studyquiz.manager.ProgressManager;
 import studyquiz.manager.QuestionBank;
 import studyquiz.manager.QuizManager;
+import studyquiz.manager.RevisionPlannerManager;
+import studyquiz.manager.TutorManager;
 import studyquiz.manager.UserManager;
 import studyquiz.model.Attempt;
+import studyquiz.model.ExamGoal;
 import studyquiz.model.FlaggedQuestion;
 import studyquiz.model.MCQQuestion;
+import studyquiz.model.Mistake;
 import studyquiz.model.Question;
 import studyquiz.model.QuizSession;
+import studyquiz.model.RevisionTask;
 import studyquiz.model.StudyMaterial;
 import studyquiz.model.User;
 import studyquiz.util.FileStore;
@@ -42,15 +48,28 @@ public class ApiRouter {
     private final MaterialManager materials;
     private final QuizManager quizzes;
     private final FlagManager flags;
+    private final MistakeManager mistakes;
+    private final RevisionPlannerManager planner;
+    private final TutorManager tutor;
 
     public ApiRouter(UserManager users, QuestionBank bank, ProgressManager progress,
                      MaterialManager materials, QuizManager quizzes, FlagManager flags) {
+        this(users, bank, progress, materials, quizzes, flags,
+                new MistakeManager(), new RevisionPlannerManager(), null);
+    }
+
+    public ApiRouter(UserManager users, QuestionBank bank, ProgressManager progress,
+                     MaterialManager materials, QuizManager quizzes, FlagManager flags,
+                     MistakeManager mistakes, RevisionPlannerManager planner, TutorManager tutor) {
         this.users = users;
         this.bank = bank;
         this.progress = progress;
         this.materials = materials;
         this.quizzes = quizzes;
         this.flags = flags;
+        this.mistakes = mistakes;
+        this.planner = planner;
+        this.tutor = tutor != null ? tutor : new TutorManager(quizzes.ai(), materials, progress, mistakes);
     }
 
     /**
@@ -99,6 +118,26 @@ public class ApiRouter {
                 return topicVideos(body);
             case "GET /api/report/progress":
                 return reportProgress(currentUser(headers));
+            case "POST /api/tutor/ask":
+                return tutorAsk(currentUser(headers), body);
+            case "GET /api/mistakes":
+                return mistakesJson(currentUser(headers), exchange);
+            case "POST /api/mistakes/status":
+                return mistakeStatus(currentUser(headers), body);
+            case "POST /api/mistakes/delete":
+                return mistakeDelete(currentUser(headers), body);
+            case "GET /api/planner":
+                return plannerJson(currentUser(headers));
+            case "POST /api/planner/exam":
+                return plannerCreateExam(currentUser(headers), body);
+            case "POST /api/planner/regenerate":
+                return plannerRegenerate(currentUser(headers), body);
+            case "POST /api/planner/task":
+                return plannerToggleTask(currentUser(headers), body);
+            case "POST /api/planner/exam/delete":
+                return plannerDeleteExam(currentUser(headers), body);
+            case "POST /api/planner/advice":
+                return plannerAdvice(currentUser(headers), body);
             default:
                 throw new ApiException(404, "Unknown endpoint: " + key);
         }
@@ -152,6 +191,8 @@ public class ApiRouter {
             User member = users.register(displayName, username, password, guestId);
             if (guestId != null && !guestId.isEmpty()) {
                 progress.reassignAttempts(guestId, member.getUserId());
+                mistakes.reassignMistakes(guestId, member.getUserId());
+                planner.reassign(guestId, member.getUserId());
             }
             return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
                     + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
@@ -174,6 +215,8 @@ public class ApiRouter {
             User member = users.login(username, password);
             if (guestId != null && !guestId.isEmpty()) {
                 progress.reassignAttempts(guestId, member.getUserId());
+                mistakes.reassignMistakes(guestId, member.getUserId());
+                planner.reassign(guestId, member.getUserId());
             }
             return "{\"userId\":\"" + member.getUserId() + "\",\"role\":\"MEMBER\","
                     + "\"displayName\":\"" + Json.escape(member.getDisplayName()) + "\"}";
@@ -237,7 +280,29 @@ public class ApiRouter {
                     .append("\"reason\":\"Popular with students this week.\"}");
         }
 
+        // Upcoming exam summary + unresolved mistake count for Overview sidebar
+        int unresolvedMistakes = mistakes.unresolvedCount(id);
+        String upcomingExamJson = "null";
+        ExamGoal[] userExams = planner.examsOf(id);
+        if (userExams.length > 0) {
+            ExamGoal next = userExams[0];
+            RevisionTask[] examTasks = planner.tasksOf(id, next.getExamId());
+            int doneCount = 0;
+            for (int i = 0; i < examTasks.length; i++) {
+                if (examTasks[i].isDone()) { doneCount++; }
+            }
+            upcomingExamJson = "{\"examId\":\"" + Json.escape(next.getExamId())
+                    + "\",\"subject\":\"" + Json.escape(next.getSubject())
+                    + "\",\"examDate\":\"" + Json.escape(next.getExamDate())
+                    + "\",\"daysLeft\":" + RevisionPlannerManager.daysUntil(next.getExamDate())
+                    + ",\"dailyMinutes\":" + next.getDailyMinutes()
+                    + ",\"tasksDone\":" + doneCount
+                    + ",\"tasksTotal\":" + examTasks.length + "}";
+        }
+
         return "{\"streak\":" + streak
+                + ",\"unresolvedMistakes\":" + unresolvedMistakes
+                + ",\"upcomingExam\":" + upcomingExamJson
                 + ",\"history\":[" + historyJson
                 + "],\"recommendations\":[" + recommendations + "]}";
     }
@@ -591,6 +656,21 @@ public class ApiRouter {
                     .append(counts[i]).append("}");
         }
 
+        // Knowledge Gap Tracker: full topic mastery breakdown + unresolved mistake counts
+        String[][] masteryRows = progress.topicMastery(id, mistakes);
+        StringBuilder masteryJson = new StringBuilder("[");
+        for (int i = 0; i < masteryRows.length; i++) {
+            if (i > 0) {
+                masteryJson.append(',');
+            }
+            masteryJson.append("{\"topic\":\"").append(Json.escape(masteryRows[i][0]))
+                    .append("\",\"accuracy\":").append(masteryRows[i][1])
+                    .append(",\"band\":\"").append(Json.escape(masteryRows[i][2]))
+                    .append("\",\"totalQuestions\":").append(masteryRows[i][3])
+                    .append(",\"unresolvedMistakes\":").append(masteryRows[i][4]).append("}");
+        }
+        masteryJson.append("]");
+
         double avgSeconds = answered == 0 ? 0 : Math.round(seconds * 10.0 / answered) / 10.0;
         return "{\"totals\":{\"quizzes\":" + quizzes
                 + ",\"questionsAnswered\":" + answered
@@ -599,7 +679,9 @@ public class ApiRouter {
                 + ",\"accuracy\":" + accuracy
                 + ",\"avgSecondsPerQuestion\":" + avgSeconds
                 + ",\"studySeconds\":" + seconds
-                + "},\"strongestTopics\":" + strongestJson
+                + "},\"unresolvedMistakes\":" + mistakes.unresolvedCount(id)
+                + ",\"topicMastery\":" + masteryJson
+                + ",\"strongestTopics\":" + strongestJson
                 + ",\"weakestTopics\":" + weakestJson
                 + ",\"dailyActivity\":[" + daily
                 + "],\"history\":[" + historyJson + "]}";
@@ -657,12 +739,13 @@ public class ApiRouter {
         }
         json.append("]");
 
-        // "you" entry when the requester is a member
+        // "you" entry when the requester is a member (matched against the active period's points)
         String you = "null";
         if (user != null && user.isMember()) {
+            String myPeriodPoints = String.valueOf(progress.pointsOf(user.getUserId(), cleanPeriod));
             for (int i = 0; i < entries.length; i++) {
                 if (entries[i][1].equals(user.getDisplayName())
-                        && entries[i][2].equals(String.valueOf(pointsOf(user.getUserId())))) {
+                        && entries[i][2].equals(myPeriodPoints)) {
                     you = "{\"rank\":" + entries[i][0] + ",\"points\":" + entries[i][2]
                             + ",\"quizzes\":" + entries[i][3] + "}";
                     break;
@@ -739,6 +822,11 @@ public class ApiRouter {
         if (material == null) {
             throw new ApiException(400, "Material not found. Upload it again.");
         }
+        String ownerId = material.getUserId();
+        String requesterId = user == null ? "" : user.getUserId();
+        if (ownerId != null && !ownerId.isEmpty() && !ownerId.equals(requesterId)) {
+            throw new ApiException(403, "You do not have access to that study material.", "FORBIDDEN");
+        }
         try {
             String[][] suggestions = materials.videoSuggestions(ai(), material);
             StringBuilder json = new StringBuilder("{\"topic\":\"")
@@ -812,6 +900,186 @@ public class ApiRouter {
         String content = FileStore.readText(fileName);
         return "{\"fileName\":\"" + Json.escape(fileName)
                 + "\",\"content\":\"" + Json.escape(content) + "\"}";
+    }
+
+    /* ---------- AI Personal Tutor ---------- */
+
+    private String tutorAsk(User user, String body) throws ApiException {
+        String userId = user == null ? "" : user.getUserId();
+        String question = Json.textOf(body, "question");
+        String topic = Json.textOf(body, "topic");
+        String materialId = Json.textOf(body, "materialId");
+        String mode = Json.textOf(body, "mode");
+        try {
+            String[] result = tutor.askTutor(userId, question, topic, materialId, mode);
+            String normalizedMode = "HINT".equalsIgnoreCase(mode) ? "HINT" : "EXPLAIN";
+            return "{\"reply\":\"" + Json.escape(result[0])
+                    + "\",\"contextLabel\":\"" + Json.escape(result[1])
+                    + "\",\"mode\":\"" + normalizedMode + "\"}";
+        } catch (InvalidInputException error) {
+            throw new ApiException(400, error.getMessage(), "INVALID_INPUT");
+        } catch (AIServiceException error) {
+            throw new ApiException(503, error.getMessage(), "AI_UNAVAILABLE");
+        }
+    }
+
+    /* ---------- AI Mistake Notebook ---------- */
+
+    private String mistakesJson(User user, HttpExchange exchange) {
+        String id = user == null ? "" : user.getUserId();
+        String query = exchange.getRequestURI().getQuery();
+        boolean includeResolved = query == null || query.indexOf("resolved=0") < 0;
+        Mistake[] items = mistakes.mistakesOf(id, "", includeResolved);
+        StringBuilder json = new StringBuilder("{\"mistakes\":[");
+        for (int i = 0; i < items.length; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"mistakeId\":\"").append(Json.escape(items[i].getMistakeId()))
+                    .append("\",\"topic\":\"").append(Json.escape(items[i].getTopic()))
+                    .append("\",\"difficulty\":\"").append(Json.escape(items[i].getDifficulty()))
+                    .append("\",\"questionText\":\"").append(Json.escape(items[i].getQuestionText()))
+                    .append("\",\"studentAnswer\":\"").append(Json.escape(items[i].getStudentAnswer()))
+                    .append("\",\"correctAnswer\":\"").append(Json.escape(items[i].getCorrectAnswer()))
+                    .append("\",\"explanation\":\"").append(Json.escape(items[i].getExplanation()))
+                    .append("\",\"status\":\"").append(Json.escape(items[i].getStatus()))
+                    .append("\",\"recordedAt\":\"").append(Json.escape(items[i].getRecordedAt()))
+                    .append("\"}");
+        }
+        json.append("],\"unresolvedCount\":").append(mistakes.unresolvedCount(id)).append("}");
+        return json.toString();
+    }
+
+    private String mistakeStatus(User user, String body) throws ApiException {
+        String id = user == null ? "" : user.getUserId();
+        String mistakeId = Json.textOf(body, "mistakeId");
+        boolean resolved = Json.boolOf(body, "resolved", true);
+        if (mistakes.setResolved(id, mistakeId, resolved)) {
+            return "{\"updated\":true,\"unresolvedCount\":" + mistakes.unresolvedCount(id) + "}";
+        }
+        throw new ApiException(404, "That mistake entry was not found.", "MISTAKE_NOT_FOUND");
+    }
+
+    private String mistakeDelete(User user, String body) throws ApiException {
+        String id = user == null ? "" : user.getUserId();
+        String mistakeId = Json.textOf(body, "mistakeId");
+        if (mistakes.delete(id, mistakeId)) {
+            return "{\"deleted\":true,\"unresolvedCount\":" + mistakes.unresolvedCount(id) + "}";
+        }
+        throw new ApiException(404, "That mistake entry was not found.", "MISTAKE_NOT_FOUND");
+    }
+
+    /* ---------- Personalized AI Revision Planner ---------- */
+
+    private String plannerJson(User user) {
+        String id = user == null ? "" : user.getUserId();
+        ExamGoal[] examList = planner.examsOf(id);
+        RevisionTask[] taskList = planner.tasksOf(id, "");
+        return "{\"exams\":" + examsArrayJson(examList)
+                + ",\"tasks\":" + tasksArrayJson(taskList)
+                + ",\"unresolvedMistakes\":" + mistakes.unresolvedCount(id) + "}";
+    }
+
+    private String plannerCreateExam(User user, String body) throws ApiException {
+        String id = user == null ? "anon" : user.getUserId();
+        String subject = Json.textOf(body, "subject");
+        String examDate = Json.textOf(body, "examDate");
+        int dailyMinutes = Json.intOf(body, "dailyMinutes", 120);
+        String topics = Json.textOf(body, "topics");
+        try {
+            ExamGoal goal = planner.createExamAndPlan(id, subject, examDate, dailyMinutes,
+                    topics, progress, mistakes);
+            RevisionTask[] taskList = planner.tasksOf(id, goal.getExamId());
+            return "{\"exam\":" + examObjectJson(goal)
+                    + ",\"tasks\":" + tasksArrayJson(taskList) + "}";
+        } catch (InvalidInputException error) {
+            throw new ApiException(400, error.getMessage(), "INVALID_INPUT");
+        }
+    }
+
+    private String plannerRegenerate(User user, String body) throws ApiException {
+        String id = user == null ? "anon" : user.getUserId();
+        String examId = Json.textOf(body, "examId");
+        ExamGoal goal = planner.findExam(examId);
+        if (goal == null || !goal.getUserId().equals(id)) {
+            throw new ApiException(404, "Exam plan not found.", "EXAM_NOT_FOUND");
+        }
+        RevisionTask[] updated = planner.regeneratePlanForExam(id, goal, progress, mistakes);
+        return "{\"tasks\":" + tasksArrayJson(updated) + "}";
+    }
+
+    private String plannerToggleTask(User user, String body) throws ApiException {
+        String id = user == null ? "anon" : user.getUserId();
+        String taskId = Json.textOf(body, "taskId");
+        boolean done = Json.boolOf(body, "done", true);
+        if (planner.setTaskDone(id, taskId, done)) {
+            return "{\"updated\":true}";
+        }
+        throw new ApiException(404, "Revision task not found.", "TASK_NOT_FOUND");
+    }
+
+    private String plannerDeleteExam(User user, String body) throws ApiException {
+        String id = user == null ? "anon" : user.getUserId();
+        String examId = Json.textOf(body, "examId");
+        if (planner.deleteExam(id, examId)) {
+            return "{\"deleted\":true}";
+        }
+        throw new ApiException(404, "Exam plan not found.", "EXAM_NOT_FOUND");
+    }
+
+    private String plannerAdvice(User user, String body) throws ApiException {
+        String id = user == null ? "anon" : user.getUserId();
+        String examId = Json.textOf(body, "examId");
+        ExamGoal goal = planner.findExam(examId);
+        if (goal == null || !goal.getUserId().equals(id)) {
+            throw new ApiException(404, "Exam plan not found.", "EXAM_NOT_FOUND");
+        }
+        try {
+            RevisionTask[] current = planner.tasksOf(id, goal.getExamId());
+            String advice = planner.aiStudyAdvice(ai(), goal, current, mistakes.unresolvedCount(id));
+            return "{\"advice\":\"" + Json.escape(advice.trim()) + "\"}";
+        } catch (AIServiceException error) {
+            throw new ApiException(503, error.getMessage(), "AI_UNAVAILABLE");
+        }
+    }
+
+    private String examObjectJson(ExamGoal goal) {
+        return "{\"examId\":\"" + Json.escape(goal.getExamId())
+                + "\",\"subject\":\"" + Json.escape(goal.getSubject())
+                + "\",\"examDate\":\"" + Json.escape(goal.getExamDate())
+                + "\",\"daysLeft\":" + RevisionPlannerManager.daysUntil(goal.getExamDate())
+                + ",\"dailyMinutes\":" + goal.getDailyMinutes()
+                + ",\"topics\":\"" + Json.escape(goal.getTopicsCsv())
+                + "\",\"createdAt\":\"" + Json.escape(goal.getCreatedAt()) + "\"}";
+    }
+
+    private String examsArrayJson(ExamGoal[] list) {
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < list.length; i++) {
+            if (i > 0) { json.append(','); }
+            json.append(examObjectJson(list[i]));
+        }
+        json.append("]");
+        return json.toString();
+    }
+
+    private String tasksArrayJson(RevisionTask[] list) {
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < list.length; i++) {
+            if (i > 0) { json.append(','); }
+            RevisionTask t = list[i];
+            json.append("{\"taskId\":\"").append(Json.escape(t.getTaskId()))
+                    .append("\",\"examId\":\"").append(Json.escape(t.getExamId()))
+                    .append("\",\"topic\":\"").append(Json.escape(t.getTopic()))
+                    .append("\",\"minutes\":").append(t.getMinutes())
+                    .append(",\"priority\":\"").append(Json.escape(t.getPriority()))
+                    .append("\",\"reason\":\"").append(Json.escape(t.getReason()))
+                    .append("\",\"done\":").append(t.isDone())
+                    .append(",\"plannedDate\":\"").append(Json.escape(t.getPlannedDate()))
+                    .append("\"}");
+        }
+        json.append("]");
+        return json.toString();
     }
 
     /* ---------- error type ---------- */

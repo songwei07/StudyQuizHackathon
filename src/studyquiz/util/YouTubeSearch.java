@@ -86,7 +86,7 @@ public final class YouTubeSearch {
     private static String fetch(String urlText) throws IOException {
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(urlText);
+            URL url = java.net.URI.create(urlText).toURL();
             connection = (HttpURLConnection) url.openConnection();
             // A normal browser user-agent: YouTube serves full HTML to it.
             connection.setRequestProperty("User-Agent",

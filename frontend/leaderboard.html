@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQuiz - Leaderboard</title>
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
   <div id="site-header"></div>
@@ -12,20 +12,19 @@
   <main class="site-main" id="main-content">
     <div class="page-heading">
       <div>
-        <p class="eyebrow"><span class="eyebrow-dot"></span>Leaderboard</p>
-        <h1>A little friendly competition.</h1>
-        <p class="page-sub">Registered students ranked by points. Points come from correct answers and finished quizzes.</p>
+        <h1>Leaderboard</h1>
+        <p class="page-sub">Registered students ranked by points earned from correct answers and completed quizzes.</p>
       </div>
       <div class="period-toggle" role="tablist" aria-label="Leaderboard period">
-        <button type="button" id="period-daily" class="period-tab" role="tab">Daily</button>
-        <button type="button" id="period-weekly" class="period-tab" role="tab">Weekly</button>
+        <button type="button" id="period-daily" class="period-tab" role="tab" aria-selected="false">Daily</button>
+        <button type="button" id="period-weekly" class="period-tab" role="tab" aria-selected="false">Weekly</button>
         <button type="button" id="period-all" class="period-tab active" role="tab" aria-selected="true">All time</button>
       </div>
     </div>
 
     <div id="leaderboard-error" class="banner error hidden" role="alert"></div>
 
-    <section class="panel lb-card" aria-labelledby="lb-title">
+    <section class="panel lb-card" aria-label="Student rankings">
       <div id="leaderboard-loading" class="loading" style="padding:20px 24px"><div class="spinner" aria-hidden="true"></div> Loading rankings...</div>
 
       <!-- Top-3 podium: 2nd | 1st (raised) | 3rd -->

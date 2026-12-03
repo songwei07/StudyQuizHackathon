@@ -32,6 +32,9 @@ public final class FileStore {
     /** Field separator used in all record files. */
     public static final String SEP = "|";
 
+    /** Shared lock so concurrent HTTP threads never interleave file reads and writes. */
+    private static final Object IO_LOCK = new Object();
+
     /** Placeholder written instead of a literal pipe inside a saved field. */
     private static final String PIPE_TOKEN = "/P/";
 
@@ -43,7 +46,7 @@ public final class FileStore {
      * become /P/, semicolons become /S/, newlines become spaces. Without
      * this a user typing "|" in their name would split the record into
      * extra fields and corrupt the data file. loadValue reverses it.
-     * A literal "/P/" or "/S/" typed by a user is doubled first ("//P//")
+     * A literal "/P/" or "/S/" typed by a user is escaped first ("//P/")
      * so it can never be confused with the placeholder.
      */
     public static String saveValue(String value) {
@@ -58,15 +61,37 @@ public final class FileStore {
                 .replace("\r", " ");
     }
 
-    /** Reverse saveValue: /P/ -> |, /S/ -> ;, //P// -> literal /P/. */
+    /**
+     * Reverse saveValue in a single left-to-right pass so escaped literals
+     * ("//P/" -> "/P/", "//S/" -> "/S/") are not re-decoded as separators.
+     */
     public static String loadValue(String value) {
         if (value == null) {
             return "";
         }
-        return value.replace("/" + PIPE_TOKEN, PIPE_TOKEN)
-                .replace("/" + SEMI_TOKEN, SEMI_TOKEN)
-                .replace(PIPE_TOKEN, "|")
-                .replace(SEMI_TOKEN, ";");
+        String escapedPipe = "/" + PIPE_TOKEN;
+        String escapedSemi = "/" + SEMI_TOKEN;
+        StringBuilder out = new StringBuilder(value.length());
+        int i = 0;
+        while (i < value.length()) {
+            if (value.startsWith(escapedPipe, i)) {
+                out.append(PIPE_TOKEN);
+                i += escapedPipe.length();
+            } else if (value.startsWith(escapedSemi, i)) {
+                out.append(SEMI_TOKEN);
+                i += escapedSemi.length();
+            } else if (value.startsWith(PIPE_TOKEN, i)) {
+                out.append('|');
+                i += PIPE_TOKEN.length();
+            } else if (value.startsWith(SEMI_TOKEN, i)) {
+                out.append(';');
+                i += SEMI_TOKEN.length();
+            } else {
+                out.append(value.charAt(i));
+                i++;
+            }
+        }
+        return out.toString();
     }
 
     private static final DateTimeFormatter STAMP =
@@ -101,40 +126,42 @@ public final class FileStore {
      * instead of crashing.
      */
     public static String[] readLines(String fileName) {
-        try {
-            File file = dataFile(fileName);
-            if (!file.exists()) {
+        synchronized (IO_LOCK) {
+            try {
+                File file = dataFile(fileName);
+                if (!file.exists()) {
+                    return new String[0];
+                }
+                // First pass: count non-empty lines. Second pass: fill the array.
+                int count = 0;
+                try (BufferedReader counter = new BufferedReader(
+                        new FileReader(file, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = counter.readLine()) != null) {
+                        if (!line.trim().isEmpty()) {
+                            count++;
+                        }
+                    }
+                }
+                String[] lines = new String[count];
+                int index = 0;
+                try (BufferedReader reader = new BufferedReader(
+                        new FileReader(file, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (!line.trim().isEmpty()) {
+                            lines[index] = line;
+                            index++;
+                        }
+                    }
+                }
+                return lines;
+            } catch (IOException error) {
+                // A broken read must not crash the app; the caller works with
+                // whatever data could be loaded (possibly none).
+                System.err.println("Could not read " + fileName + ": " + error.getMessage());
                 return new String[0];
             }
-            // First pass: count non-empty lines. Second pass: fill the array.
-            int count = 0;
-            try (BufferedReader counter = new BufferedReader(
-                    new FileReader(file, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = counter.readLine()) != null) {
-                    if (!line.trim().isEmpty()) {
-                        count++;
-                    }
-                }
-            }
-            String[] lines = new String[count];
-            int index = 0;
-            try (BufferedReader reader = new BufferedReader(
-                    new FileReader(file, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (!line.trim().isEmpty()) {
-                        lines[index] = line;
-                        index++;
-                    }
-                }
-            }
-            return lines;
-        } catch (IOException error) {
-            // A broken read must not crash the app; the caller works with
-            // whatever data could be loaded (possibly none).
-            System.err.println("Could not read " + fileName + ": " + error.getMessage());
-            return new String[0];
         }
     }
 
@@ -143,38 +170,42 @@ public final class FileStore {
      * (a plain String array, exact size).
      */
     public static boolean writeLines(String fileName, String[] lines) {
-        try {
-            File file = dataFile(fileName);
-            try (BufferedWriter writer = new BufferedWriter(
-                    new FileWriter(file, StandardCharsets.UTF_8))) {
-                for (int i = 0; i < lines.length; i++) {
-                    if (lines[i] != null && !lines[i].trim().isEmpty()) {
-                        writer.write(lines[i]);
-                        writer.newLine();
+        synchronized (IO_LOCK) {
+            try {
+                File file = dataFile(fileName);
+                try (BufferedWriter writer = new BufferedWriter(
+                        new FileWriter(file, StandardCharsets.UTF_8))) {
+                    for (int i = 0; i < lines.length; i++) {
+                        if (lines[i] != null && !lines[i].trim().isEmpty()) {
+                            writer.write(lines[i]);
+                            writer.newLine();
+                        }
                     }
                 }
+                return true;
+            } catch (IOException error) {
+                // A broken save must not crash the app: the data stays in
+                // memory, so the app keeps working until it is restarted.
+                System.err.println("Could not write " + fileName + ": " + error.getMessage());
+                return false;
             }
-            return true;
-        } catch (IOException error) {
-            // A broken save must not crash the app: the data stays in
-            // memory, so the app keeps working until it is restarted.
-            System.err.println("Could not write " + fileName + ": " + error.getMessage());
-            return false;
         }
     }
 
     /** Append one line to a file (creates the file when needed). */
     public static boolean appendLine(String fileName, String line) {
-        try {
-            File file = dataFile(fileName);
-            try (FileWriter writer = new FileWriter(file, StandardCharsets.UTF_8, true)) {
-                writer.write(line);
-                writer.write(System.lineSeparator());
+        synchronized (IO_LOCK) {
+            try {
+                File file = dataFile(fileName);
+                try (FileWriter writer = new FileWriter(file, StandardCharsets.UTF_8, true)) {
+                    writer.write(line);
+                    writer.write(System.lineSeparator());
+                }
+                return true;
+            } catch (IOException error) {
+                System.err.println("Could not append to " + fileName + ": " + error.getMessage());
+                return false;
             }
-            return true;
-        } catch (IOException error) {
-            System.err.println("Could not append to " + fileName + ": " + error.getMessage());
-            return false;
         }
     }
 

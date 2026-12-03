@@ -162,5 +162,24 @@ const api = {
   videoSuggestions: function (materialId) { return apiRequest('POST', '/api/materials/videos', { materialId: materialId }); },
   topicVideos: function (topic) { return apiRequest('POST', '/api/videos/topic', { topic: topic }); },
   materials: function () { return apiRequest('GET', '/api/materials'); },
-  progressReport: function () { return apiRequest('GET', '/api/report/progress'); }
+  progressReport: function () { return apiRequest('GET', '/api/report/progress'); },
+
+  tutorAsk: function (payload) { return apiRequest('POST', '/api/tutor/ask', payload); },
+
+  mistakes: function (includeResolved) {
+    return apiRequest('GET', '/api/mistakes' + (includeResolved === false ? '?resolved=0' : ''));
+  },
+  setMistakeStatus: function (mistakeId, resolved) {
+    return apiRequest('POST', '/api/mistakes/status', { mistakeId: mistakeId, resolved: !!resolved });
+  },
+  deleteMistake: function (mistakeId) {
+    return apiRequest('POST', '/api/mistakes/delete', { mistakeId: mistakeId });
+  },
+
+  planner: function () { return apiRequest('GET', '/api/planner'); },
+  createExam: function (payload) { return apiRequest('POST', '/api/planner/exam', payload); },
+  regeneratePlan: function (examId) { return apiRequest('POST', '/api/planner/regenerate', { examId: examId }); },
+  setTaskDone: function (taskId, done) { return apiRequest('POST', '/api/planner/task', { taskId: taskId, done: !!done }); },
+  deleteExam: function (examId) { return apiRequest('POST', '/api/planner/exam/delete', { examId: examId }); },
+  plannerAdvice: function (examId) { return apiRequest('POST', '/api/planner/advice', { examId: examId }); }
 };

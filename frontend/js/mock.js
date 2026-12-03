@@ -145,7 +145,8 @@
   function handle(method, path, body) {
     const user = getCurrentUser();
     const member = !!user && user.role !== 'GUEST';
-    const key = method + ' ' + path;
+    const cleanPath = String(path || '').split('?')[0];
+    const key = method + ' ' + cleanPath;
 
     switch (key) {
       case 'POST /api/guest/start':
@@ -190,7 +191,44 @@
           { label: 'Study for 30 minutes', current: Math.min(Math.round(sum(today, 'secondsTaken') / 60), 30), target: 30 }
         ];
         dailyGoals.forEach(function (g) { g.done = g.current >= g.target; });
-        return { stats: stats, recent: recent, recommendations: recommendations, dailyGoals: dailyGoals };
+        const history = state.attempts.slice(-10).reverse().map(function (a) {
+          return { timestamp: a.timestamp, topic: a.topic, difficulty: a.difficulty, correct: a.correct, total: a.total, accuracy: percent(a.correct, a.total), pointsEarned: a.pointsEarned };
+        });
+        const unresolvedMistakes = (state.mistakes || []).filter(function (m) { return m.status !== 'RESOLVED'; }).length;
+        const exams = state.exams || [];
+        let upcomingExam = null;
+        if (exams.length > 0) {
+          const ex = exams[0];
+          const exTasks = (state.tasks || []).filter(function (t) { return t.examId === ex.examId; });
+          upcomingExam = {
+            examId: ex.examId, subject: ex.subject, examDate: ex.examDate, daysLeft: 7,
+            dailyMinutes: ex.dailyMinutes,
+            tasksDone: exTasks.filter(function (t) { return t.done; }).length,
+            tasksTotal: exTasks.length
+          };
+        }
+        return { streak: 3, unresolvedMistakes: unresolvedMistakes, upcomingExam: upcomingExam, history: history, stats: stats, recent: recent, recommendations: recommendations, dailyGoals: dailyGoals };
+      }
+
+      case 'GET /api/flags':
+        return { flags: state.flags || [], count: (state.flags || []).length };
+
+      case 'POST /api/flags/remove':
+        state.flags = (state.flags || []).filter(function (f) { return f.flagId !== body.flagId; });
+        saveState();
+        return { removed: true };
+
+      case 'POST /api/quiz/flag': {
+        state.flags = state.flags || [];
+        const s = sessions[body.sessionId];
+        const q = s ? s.questions.filter(function (item) { return item.id === body.questionId; })[0] : null;
+        if (!q) { fail('Question not found.'); }
+        state.flags.unshift({
+          flagId: 'F' + Date.now(), questionId: q.id, topic: q.topic, difficulty: q.difficulty,
+          questionText: q.text, correctAnswer: q.answer || (q.answers ? q.answers[0] : ''), flaggedAt: nowStamp()
+        });
+        saveState();
+        return { flagged: true, message: 'Question flagged. Review it on your progress page.' };
       }
 
       case 'GET /api/questions/topics': {
@@ -328,6 +366,12 @@
           },
           strongestTopics: stats.slice().sort(function (a, b) { return b.accuracy - a.accuracy; }).slice(0, 3),
           weakestTopics: stats.slice().sort(function (a, b) { return a.accuracy - b.accuracy; }).slice(0, 3),
+          topicMastery: stats.slice().sort(function (a, b) { return a.accuracy - b.accuracy; }).map(function (s) {
+            const band = s.accuracy >= 80 ? 'Strong' : (s.accuracy >= 65 ? 'Good' : (s.accuracy >= 50 ? 'Average' : 'Needs improvement'));
+            const openCount = (state.mistakes || []).filter(function (m) { return m.status !== 'RESOLVED' && m.topic === s.topic; }).length;
+            return { topic: s.topic, accuracy: s.accuracy, band: band, totalQuestions: 10, unresolvedMistakes: openCount };
+          }),
+          unresolvedMistakes: (state.mistakes || []).filter(function (m) { return m.status !== 'RESOLVED'; }).length,
           dailyActivity: dailyActivity,
           history: attempts.slice().reverse().map(function (a) {
             return { timestamp: a.timestamp, topic: a.topic, difficulty: a.difficulty, mode: a.mode, correct: a.correct, total: a.total,
@@ -399,6 +443,77 @@
         attempts.forEach(function (a) { lines.push('  ' + a.timestamp + '  ' + a.topic + '  ' + a.correct + '/' + a.total); });
         return { fileName: 'progress_report_demo.txt', content: lines.join('\n') + '\n' };
       }
+
+      case 'POST /api/tutor/ask': {
+        if (!body.question || !String(body.question).trim()) { fail('Please enter a question for the AI tutor.'); }
+        const hint = String(body.mode || '').toUpperCase() === 'HINT';
+        return {
+          reply: hint
+            ? 'Hint (demo mode): Break the problem into smaller steps and check what index starts at 0. Quick check: what is the last valid index of an array of length 5?'
+            : 'Step-by-step (demo mode): In Java, an array stores fixed-size elements of one type starting at index 0. Example: int[] scores = {80, 90, 95}; scores[0] is 80. Quick check: how would you access 95?',
+          contextLabel: body.materialId ? 'Grounded in your uploaded file (demo)' : 'General study mode',
+          mode: hint ? 'HINT' : 'EXPLAIN'
+        };
+      }
+
+      case 'GET /api/mistakes': {
+        state.mistakes = state.mistakes || [
+          { mistakeId: 'MK1', topic: 'Database Management', difficulty: 'HARD', questionText: 'Which normal form removes partial dependencies on a composite key?', studentAnswer: 'First normal form', correctAnswer: 'Second normal form', explanation: 'Second normal form requires every non-key column to depend on the whole composite key.', status: 'UNRESOLVED', recordedAt: dateString(-1) + ' 20:10:00' }
+        ];
+        return { mistakes: state.mistakes, unresolvedCount: state.mistakes.filter(function (m) { return m.status !== 'RESOLVED'; }).length };
+      }
+
+      case 'POST /api/mistakes/status': {
+        (state.mistakes || []).forEach(function (m) { if (m.mistakeId === body.mistakeId) { m.status = body.resolved ? 'RESOLVED' : 'UNRESOLVED'; } });
+        saveState();
+        return { updated: true };
+      }
+
+      case 'POST /api/mistakes/delete': {
+        state.mistakes = (state.mistakes || []).filter(function (m) { return m.mistakeId !== body.mistakeId; });
+        saveState();
+        return { deleted: true };
+      }
+
+      case 'GET /api/planner': {
+        state.exams = state.exams || [];
+        state.tasks = state.tasks || [];
+        return { exams: state.exams, tasks: state.tasks, unresolvedMistakes: (state.mistakes || []).filter(function (m) { return m.status !== 'RESOLVED'; }).length };
+      }
+
+      case 'POST /api/planner/exam': {
+        const exam = { examId: 'EX' + Date.now(), subject: body.subject || 'Exam', examDate: body.examDate || dateString(7), daysLeft: 7, dailyMinutes: Number(body.dailyMinutes) || 120, topics: body.topics || '', createdAt: nowStamp() };
+        state.exams = state.exams || [];
+        state.tasks = state.tasks || [];
+        state.exams.unshift(exam);
+        const list = (body.topics ? body.topics.split(',') : ['Database Management', 'Java OOP']).map(function (t) { return t.trim(); }).filter(Boolean);
+        const per = Math.max(15, Math.round(exam.dailyMinutes / Math.max(1, list.length)));
+        const created = list.map(function (t, i) {
+          return { taskId: 'RT' + Date.now() + '_' + i, examId: exam.examId, topic: t, minutes: per, priority: i === 0 ? 'HIGH' : 'MEDIUM', reason: i === 0 ? 'Weak topic prioritized from Knowledge Gap Tracker' : 'Scheduled syllabus focus', done: false, plannedDate: dateString(0) };
+        });
+        state.tasks = created.concat(state.tasks);
+        saveState();
+        return { exam: exam, tasks: created };
+      }
+
+      case 'POST /api/planner/task': {
+        (state.tasks || []).forEach(function (t) { if (t.taskId === body.taskId) { t.done = !!body.done; } });
+        saveState();
+        return { updated: true };
+      }
+
+      case 'POST /api/planner/regenerate':
+        return { tasks: (state.tasks || []).filter(function (t) { return t.examId === body.examId; }) };
+
+      case 'POST /api/planner/exam/delete': {
+        state.exams = (state.exams || []).filter(function (e) { return e.examId !== body.examId; });
+        state.tasks = (state.tasks || []).filter(function (t) { return t.examId !== body.examId; });
+        saveState();
+        return { deleted: true };
+      }
+
+      case 'POST /api/planner/advice':
+        return { advice: 'Start with your highest-priority weak block while your focus is sharpest, spend 15 minutes testing unresolved mistakes without notes, and finish with a 5-question recap quiz.' };
 
       default:
         fail('Demo mode: no fake data for ' + key);

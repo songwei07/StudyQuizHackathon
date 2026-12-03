@@ -37,13 +37,20 @@ public class QuizManager {
     private final ProgressManager progress;
     private final MaterialManager materials;
     private final AIHelper ai;
+    private final MistakeManager mistakes;
 
     public QuizManager(QuestionBank bank, ProgressManager progress,
                        MaterialManager materials, AIHelper ai) {
+        this(bank, progress, materials, ai, null);
+    }
+
+    public QuizManager(QuestionBank bank, ProgressManager progress,
+                       MaterialManager materials, AIHelper ai, MistakeManager mistakes) {
         this.bank = bank;
         this.progress = progress;
         this.materials = materials;
         this.ai = ai;
+        this.mistakes = mistakes;
         this.sessions = new QuizSession[MAX_SESSIONS];
         this.sessionCount = 0;
     }
@@ -120,7 +127,7 @@ public class QuizManager {
     }
 
     /** Register a new active session. */
-    private void addSession(QuizSession session) {
+    private synchronized void addSession(QuizSession session) {
         // Full? drop the oldest session (it was abandoned long ago).
         if (sessionCount >= MAX_SESSIONS) {
             for (int i = 1; i < sessionCount; i++) {
@@ -134,7 +141,7 @@ public class QuizManager {
     }
 
     /** Find an active session by id (loop search). */
-    public QuizSession findSession(String sessionId) {
+    public synchronized QuizSession findSession(String sessionId) {
         if (sessionId == null) {
             return null;
         }
@@ -147,7 +154,7 @@ public class QuizManager {
     }
 
     /** Remove a session from the active array (loop-based delete). */
-    private void removeSession(String sessionId) {
+    private synchronized void removeSession(String sessionId) {
         for (int i = 0; i < sessionCount; i++) {
             if (sessions[i].getSessionId().equals(sessionId)) {
                 for (int j = i + 1; j < sessionCount; j++) {
@@ -218,6 +225,14 @@ public class QuizManager {
         String explanation = question.getExplanation();
         if (!correct) {
             explanation = aiWrongAnswerExplanation(question, answer, explanation);
+            // Auto-save every wrong answer to the student's AI Mistake Notebook.
+            if (mistakes != null) {
+                String ownerId = user == null ? session.getUserId() : user.getUserId();
+                String topicName = question.getTopic() == null || question.getTopic().isEmpty()
+                        ? session.getTopic() : question.getTopic();
+                mistakes.record(ownerId, topicName, question.getDifficulty(),
+                        question.getText(), answer, question.correctAnswerText(), explanation);
+            }
         }
 
         return new AnswerResult(correct, question.correctAnswerText(),

@@ -13,14 +13,23 @@
     return;
   }
 
+  const pct = Math.max(0, Math.min(100, Math.round(Number(result.accuracy) || 0)));
   $('#result-topic').textContent = result.topic;
-  $('#score-percent').textContent = Math.round(Number(result.accuracy) || 0);
+  $('#score-percent').textContent = pct;
   $('#score-detail').textContent = result.correct + ' out of ' + result.total + ' correct';
   $('#result-message').textContent = result.message || '';
   $('#stat-time').textContent = formatClock(result.secondsTaken);
   $('#stat-points').textContent = result.countsForLeaderboard ? '+' + result.pointsEarned : '-';
 
   $('#result-card').classList.remove('hidden');
+  const ring = $('#score-ring-fill');
+  if (ring) {
+    const circumference = 364.42;
+    const offset = circumference - (pct / 100) * circumference;
+    requestAnimationFrame(function () {
+      ring.style.strokeDashoffset = String(offset.toFixed(2));
+    });
+  }
   if (result.timedOut) { $('#timeout-banner').classList.remove('hidden'); }
 
   /* ---------- revise the wrong questions ---------- */

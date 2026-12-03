@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQuiz - Results</title>
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
   <div id="site-header"></div>
@@ -12,9 +12,8 @@
   <main class="site-main" id="main-content">
     <div class="page-heading">
       <div>
-        <p class="eyebrow"><span class="eyebrow-dot"></span>Your study space</p>
-        <h1>Another little breakthrough.</h1>
-        <p class="page-sub">Made for your pace. Built around your curiosity.</p>
+        <h1>Quiz summary</h1>
+        <p class="page-sub">Scored in Java. Review your accuracy, revise missed concepts, or explore videos below.</p>
       </div>
     </div>
 
@@ -22,11 +21,16 @@
     <div id="timeout-banner" class="banner warning hidden" role="status">Time&rsquo;s up! Questions you had not answered were marked incorrect.</div>
 
     <section id="result-card" class="panel result-card hidden" aria-labelledby="result-title">
-      <span class="trophy-tile"><span class="icon" data-icon="trophy"></span></span>
-      <h2 id="result-title">Look at you, learning things.</h2>
-      <p class="lead">You completed your <strong id="result-topic"></strong> quiz.<br>Every session is a step forward.</p>
+      <div class="score-ring-wrap" aria-hidden="false">
+        <svg class="score-ring-svg" viewBox="0 0 140 140" aria-hidden="true">
+          <circle class="score-ring-track" cx="70" cy="70" r="58"></circle>
+          <circle id="score-ring-fill" class="score-ring-fill" cx="70" cy="70" r="58" stroke-dasharray="364.42" stroke-dashoffset="364.42"></circle>
+        </svg>
+        <p class="big-score"><span id="score-percent">0</span><small>%</small></p>
+      </div>
 
-      <p class="big-score"><span id="score-percent">0</span><small>%</small></p>
+      <h2 id="result-title">Session complete.</h2>
+      <p class="lead">You completed your <strong id="result-topic"></strong> quiz.</p>
       <p id="score-detail" class="score-detail"></p>
       <p id="result-message" class="score-detail" style="margin-top:4px"></p>
 

@@ -10,16 +10,20 @@
   const member = isMember(user);
   let currentPeriod = 'all';
 
+  const guestSignupButton = $('#guest-signup-button');
+  if (guestSignupButton) {
+    guestSignupButton.addEventListener('click', function () {
+      openAuthDialog('signup', 'Sign up to earn points and join the leaderboard.');
+    });
+  }
+
   function renderYourRank(you) {
     $('#your-rank-card').classList.remove('hidden');
     const text = $('#your-rank-text');
 
     if (!member) {
       text.textContent = 'Guest learner \u00b7 Not ranked. Guests cannot submit leaderboard scores, so sign up to earn points and appear here.';
-      $('#guest-signup-button').classList.remove('hidden');
-      $('#guest-signup-button').addEventListener('click', function () {
-        openAuthDialog('signup', 'Sign up to earn points and join the leaderboard.');
-      });
+      guestSignupButton.classList.remove('hidden');
     } else if (you) {
       $('#your-rank-title').textContent = 'Your seat at the table.';
       text.textContent = 'You are ranked #' + you.rank + ' with ' + you.points + ' points from ' + you.quizzes + ' completed quizzes.';
@@ -89,6 +93,7 @@
   async function load(period) {
     currentPeriod = period;
     setPeriodTabs(period);
+    hideBanner($('#leaderboard-error'));
     setLoading($('#leaderboard-loading'), true);
     try {
       const data = await api.leaderboard(period);

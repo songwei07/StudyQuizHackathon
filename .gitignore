@@ -11,6 +11,9 @@ data/material_*.txt
 data/progress_report_*.txt
 data/questions.txt
 data/flags.txt
+data/mistakes.txt
+data/exams.txt
+data/revision_tasks.txt
 *.log
 .deps/
 .DS_Store

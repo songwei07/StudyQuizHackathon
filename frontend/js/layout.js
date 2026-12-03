@@ -14,7 +14,9 @@
   // [file, icon, label, other pages that should highlight this link]
   const NAV_ITEMS = [
     ['index.html', 'grid', 'Overview', []],
+    ['tutor.html', 'message', 'AI Tutor', []],
     ['study-quiz.html', 'book', 'Study quiz', ['quiz.html', 'results.html']],
+    ['planner.html', 'calendar', 'Planner', []],
     ['progress.html', 'chart', 'My progress', []],
     ['leaderboard.html', 'trophy', 'Leaderboard', []],
     ['materials.html', 'layers', 'Materials', []]

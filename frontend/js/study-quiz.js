@@ -46,8 +46,15 @@
   $('#quiz-topic').addEventListener('input', queueTopicVideos);
 
   /** Fill the topic box from a suggestion chip. */
-  $all('#suggestion-chips .chip').forEach(function (chip) {
+  const chips = $all('#suggestion-chips .chip');
+  chips.forEach(function (chip) {
+    chip.setAttribute('aria-pressed', 'false');
     chip.addEventListener('click', function () {
+      chips.forEach(function (c) {
+        const active = c === chip;
+        c.classList.toggle('selected', active);
+        c.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
       $('#quiz-topic').value = chip.dataset.topic;
       queueTopicVideos();
       $('#quiz-topic').focus();

@@ -11,12 +11,18 @@ import studyquiz.exceptions.QuestionNotFoundException;
 import studyquiz.exceptions.UnsupportedFileException;
 import studyquiz.manager.FlagManager;
 import studyquiz.manager.MaterialManager;
+import studyquiz.manager.MistakeManager;
 import studyquiz.manager.ProgressManager;
 import studyquiz.manager.QuizManager;
+import studyquiz.manager.RevisionPlannerManager;
+import studyquiz.manager.TutorManager;
 import studyquiz.manager.UserManager;
 import studyquiz.model.Attempt;
+import studyquiz.model.ExamGoal;
+import studyquiz.model.Mistake;
 import studyquiz.model.Question;
 import studyquiz.model.QuizSession;
+import studyquiz.model.RevisionTask;
 import studyquiz.model.StudyMaterial;
 import studyquiz.model.User;
 
@@ -36,6 +42,9 @@ public class ConsoleMenu {
     private final MaterialManager materials;
     private final AIHelper ai;
     private final FlagManager flags;
+    private final MistakeManager mistakes;
+    private final RevisionPlannerManager planner;
+    private final TutorManager tutor;
 
     /** The user currently "logged in" in this console session. */
     private User currentUser;
@@ -43,6 +52,14 @@ public class ConsoleMenu {
     public ConsoleMenu(UserManager users, QuizManager quizzes,
                        ProgressManager progress, MaterialManager materials, AIHelper ai,
                        FlagManager flags) {
+        this(users, quizzes, progress, materials, ai, flags,
+                new MistakeManager(), new RevisionPlannerManager(), null);
+    }
+
+    public ConsoleMenu(UserManager users, QuizManager quizzes,
+                       ProgressManager progress, MaterialManager materials, AIHelper ai,
+                       FlagManager flags, MistakeManager mistakes,
+                       RevisionPlannerManager planner, TutorManager tutor) {
         this.scanner = new Scanner(System.in);
         this.users = users;
         this.quizzes = quizzes;
@@ -50,6 +67,9 @@ public class ConsoleMenu {
         this.materials = materials;
         this.ai = ai;
         this.flags = flags;
+        this.mistakes = mistakes;
+        this.planner = planner;
+        this.tutor = tutor != null ? tutor : new TutorManager(ai, materials, progress, mistakes);
         this.currentUser = null;
     }
 
@@ -71,6 +91,9 @@ public class ConsoleMenu {
                 case "6": showFlagged(); break;
                 case "7": showLeaderboard(); break;
                 case "8": uploadMaterial(); break;
+                case "9": askAiTutor(); break;
+                case "10": showMistakeNotebookAndGaps(); break;
+                case "11": revisionPlannerMenu(); break;
                 case "0":
                     running = false;
                     System.out.println("Goodbye! (The web server keeps running.)");
@@ -92,6 +115,9 @@ public class ConsoleMenu {
         System.out.println("6. Review my flagged questions");
         System.out.println("7. Show leaderboard");
         System.out.println("8. Upload study material (file path)");
+        System.out.println("9. Ask AI Personal Tutor");
+        System.out.println("10. Mistake Notebook & Knowledge Gap Tracker");
+        System.out.println("11. Personalized AI Revision Planner");
         System.out.println("0. Exit console menu");
         if (currentUser == null) {
             System.out.println("(playing as guest - enter 3 to track progress)");
@@ -421,6 +447,129 @@ public class ConsoleMenu {
             System.out.println(error.getMessage());
         } catch (java.io.IOException error) {
             System.out.println("Could not read the file: " + error.getMessage());
+        }
+    }
+
+    /* ---------- AI Personal Tutor ---------- */
+
+    private void askAiTutor() {
+        User user = ensureUser();
+        StudyMaterial[] mine = materials.materialsOf(user.getUserId());
+        String materialId = "";
+        if (mine.length > 0) {
+            System.out.println("Your uploaded materials:");
+            System.out.println("  0. None (general study mode)");
+            for (int i = 0; i < mine.length; i++) {
+                System.out.println("  " + (i + 1) + ". " + mine[i].getFileName());
+            }
+            int pick = readInt("Use a material as context (0-" + mine.length + "): ", 0, mine.length);
+            if (pick > 0) {
+                materialId = mine[pick - 1].getMaterialId();
+            }
+        }
+        String topic = readLine("Topic (optional): ");
+        System.out.println("Mode: 1 = Hint first (guide me), 2 = Full step-by-step explanation");
+        String mode = readInt("Mode: ", 1, 2) == 1 ? "HINT" : "EXPLAIN";
+        String question = readLine("Your question: ");
+        try {
+            String[] result = tutor.askTutor(user.getUserId(), question, topic, materialId, mode);
+            System.out.println();
+            System.out.println("[" + result[1] + " | " + mode + "]");
+            System.out.println(result[0]);
+        } catch (InvalidInputException error) {
+            System.out.println(error.getMessage());
+        } catch (AIServiceException error) {
+            System.out.println("AI Tutor unavailable right now: " + error.getMessage());
+            System.out.println("You can still review your Mistake Notebook or Revision Planner.");
+        }
+    }
+
+    /* ---------- AI Mistake Notebook & Knowledge Gap Tracker ---------- */
+
+    private void showMistakeNotebookAndGaps() {
+        User user = ensureUser();
+        String uid = user.getUserId();
+
+        System.out.println();
+        System.out.println("=== Knowledge Gap Tracker ===");
+        String[][] mastery = progress.topicMastery(uid, mistakes);
+        if (mastery.length == 0) {
+            System.out.println("  No quiz history yet. Complete a quiz to measure topic mastery.");
+        } else {
+            for (int i = 0; i < mastery.length; i++) {
+                System.out.printf("  - %-26s %5s%%  [%-17s]  (%s unresolved mistakes)%n",
+                        mastery[i][0], mastery[i][1], mastery[i][2], mastery[i][4]);
+            }
+        }
+
+        System.out.println();
+        System.out.println("=== AI Mistake Notebook (Unresolved) ===");
+        Mistake[] open = mistakes.mistakesOf(uid, "", false);
+        if (open.length == 0) {
+            System.out.println("  No unresolved mistakes. Great job!");
+            return;
+        }
+        for (int i = 0; i < open.length; i++) {
+            Mistake m = open[i];
+            System.out.println("  " + (i + 1) + ". [" + m.getTopic() + " | " + m.getDifficulty() + "] "
+                    + m.getQuestionText());
+            System.out.println("     Your answer: " + m.getStudentAnswer()
+                    + " | Correct: " + m.getCorrectAnswer());
+        }
+        int mark = readInt("Mark a mistake as mastered (1-" + open.length + ", or 0 to skip): ",
+                0, open.length);
+        if (mark > 0) {
+            mistakes.setResolved(uid, open[mark - 1].getMistakeId(), true);
+            System.out.println("Marked as mastered!");
+        }
+    }
+
+    /* ---------- Personalized AI Revision Planner ---------- */
+
+    private void revisionPlannerMenu() {
+        User user = ensureUser();
+        String uid = user.getUserId();
+        ExamGoal[] examList = planner.examsOf(uid);
+        System.out.println();
+        System.out.println("=== Personalized Revision Planner ===");
+        if (examList.length == 0) {
+            System.out.println("  No exam plans yet.");
+        } else {
+            for (int i = 0; i < examList.length; i++) {
+                ExamGoal g = examList[i];
+                System.out.println("  " + (i + 1) + ". " + g.getSubject()
+                        + " — Exam on " + g.getExamDate()
+                        + " (" + RevisionPlannerManager.daysUntil(g.getExamDate()) + " days left, "
+                        + g.getDailyMinutes() + " min/day)");
+                RevisionTask[] taskList = planner.tasksOf(uid, g.getExamId());
+                for (int j = 0; j < taskList.length; j++) {
+                    RevisionTask t = taskList[j];
+                    System.out.println("       [" + (t.isDone() ? "x" : " ") + "] "
+                            + t.getTopic() + " (" + t.getMinutes() + " min, "
+                            + t.getPriority() + ") - " + t.getReason());
+                }
+            }
+        }
+        System.out.println("1. Add new exam & generate today's plan");
+        System.out.println("0. Back to main menu");
+        if (readInt("Choose: ", 0, 1) == 1) {
+            String subject = readLine("Exam / subject name: ");
+            String examDate = readLine("Exam date (YYYY-MM-DD): ");
+            int mins = readInt("Daily study minutes (30-480): ", 30, 480);
+            String topics = readLine("Syllabus topics (comma-separated, optional): ");
+            try {
+                ExamGoal created = planner.createExamAndPlan(uid, subject, examDate, mins,
+                        topics, progress, mistakes);
+                RevisionTask[] todayTasks = planner.tasksOf(uid, created.getExamId());
+                System.out.println("Plan created for " + created.getSubject() + ":");
+                for (int i = 0; i < todayTasks.length; i++) {
+                    System.out.println("  - " + todayTasks[i].getTopic()
+                            + ": " + todayTasks[i].getMinutes() + " min ("
+                            + todayTasks[i].getReason() + ")");
+                }
+            } catch (InvalidInputException error) {
+                System.out.println(error.getMessage());
+            }
         }
     }
 }

@@ -48,7 +48,7 @@ public class ProgressManager {
     }
 
     /** Add one finished quiz to the history. */
-    public void addAttempt(Attempt attempt) {
+    public synchronized void addAttempt(Attempt attempt) {
         if (attempt != null && attemptCount < MAX_ATTEMPTS) {
             attempts[attemptCount] = attempt;
             attemptCount++;
@@ -57,7 +57,7 @@ public class ProgressManager {
     }
 
     /** Attempts of one user (NEWEST FIRST), as a fresh exact-size array. */
-    public Attempt[] attemptsOf(String userId) {
+    public synchronized Attempt[] attemptsOf(String userId) {
         int count = 0;
         for (int i = 0; i < attemptCount; i++) {
             if (attempts[i].getUserId().equals(userId)) {
@@ -125,15 +125,44 @@ public class ProgressManager {
         return total;
     }
 
-    /** Total points earned by one user (leaderboard input). */
-    public int pointsOf(String userId) {
+    /** Total points earned by one user (leaderboard input, all time). */
+    public synchronized int pointsOf(String userId) {
+        return pointsOf(userId, "all");
+    }
+
+    /** Total points earned by one user in a given period ("daily", "weekly", or "all"). */
+    public synchronized int pointsOf(String userId, String period) {
+        if (userId == null) {
+            return 0;
+        }
+        String today = FileStore.today();
+        String weekStart = java.time.LocalDate.now().minusDays(6).toString();
         int total = 0;
         for (int i = 0; i < attemptCount; i++) {
-            if (attempts[i].getUserId().equals(userId)) {
+            if (attempts[i].getUserId().equals(userId)
+                    && inPeriod(attempts[i].getTimestamp(), period, today, weekStart)) {
                 total += attempts[i].getPointsEarned();
             }
         }
         return total;
+    }
+
+    /** True when a timestamp string falls inside the requested period. */
+    private boolean inPeriod(String timestamp, String period, String today, String weekStart) {
+        if (period == null || period.isEmpty() || "all".equals(period)) {
+            return true;
+        }
+        if (timestamp == null || timestamp.length() < 10) {
+            return false;
+        }
+        String day = timestamp.substring(0, 10);
+        if ("daily".equals(period)) {
+            return day.equals(today);
+        }
+        if ("weekly".equals(period)) {
+            return day.compareTo(weekStart) >= 0 && day.compareTo(today) <= 0;
+        }
+        return true;
     }
 
     /** Accuracy percent for one user (0 when no questions yet). */
@@ -156,7 +185,7 @@ public class ProgressManager {
      * Re-attach a guest's attempts to a new member account
      * (called when a guest signs up or logs in with a guestId).
      */
-    public int reassignAttempts(String guestId, String memberId) {
+    public synchronized int reassignAttempts(String guestId, String memberId) {
         int moved = 0;
         for (int i = 0; i < attemptCount; i++) {
             if (attempts[i].getUserId().equals(guestId)) {
@@ -183,7 +212,7 @@ public class ProgressManager {
      * of today only) or "weekly" (last 7 days). Members sorted by points
      * (desc), then quizzes (desc). Selection sort on a copy.
      */
-    public String[][] leaderboard(UserManager userManager, int limit, String period) {
+    public synchronized String[][] leaderboard(UserManager userManager, int limit, String period) {
         User[] members = userManager.allMembers();
         int memberTotal = members.length;
         String[][] rows = new String[memberTotal][];
@@ -194,17 +223,10 @@ public class ProgressManager {
             int points = 0;
             int quizzes = 0;
             for (int j = 0; j < attemptCount; j++) {
-                if (attempts[j].getUserId().equals(id)) {
-                    String day = attempts[j].getTimestamp().substring(0, 10);
-                    boolean inPeriod =
-                            ("daily".equals(period) && day.equals(today))
-                            || ("weekly".equals(period)
-                                && day.compareTo(weekStart) >= 0 && day.compareTo(today) <= 0)
-                            || (period == null || period.isEmpty() || "all".equals(period));
-                    if (inPeriod) {
-                        points += attempts[j].getPointsEarned();
-                        quizzes++;
-                    }
+                if (attempts[j].getUserId().equals(id)
+                        && inPeriod(attempts[j].getTimestamp(), period, today, weekStart)) {
+                    points += attempts[j].getPointsEarned();
+                    quizzes++;
                 }
             }
             rows[i] = new String[] {
@@ -242,6 +264,84 @@ public class ProgressManager {
     /** Backwards-compatible overload: leaderboard over all time. */
     public String[][] leaderboard(UserManager userManager, int limit) {
         return leaderboard(userManager, limit, "all");
+    }
+
+    /**
+     * Knowledge Gap Tracker: compute mastery for every topic this user has
+     * attempted, paired with unresolved mistakes from MistakeManager.
+     * Each row is [topic, accuracyPercent, masteryBand, totalQuestions, unresolvedMistakes],
+     * sorted ascending by accuracy (weakest topics first). Plain arrays only.
+     */
+    public synchronized String[][] topicMastery(String userId, MistakeManager mistakes) {
+        Attempt[] history = attemptsOf(userId);
+        String[] names = new String[history.length];
+        int[] corrects = new int[history.length];
+        int[] totals = new int[history.length];
+        int distinct = 0;
+
+        for (int i = 0; i < history.length; i++) {
+            String topic = history[i].getTopic();
+            int found = -1;
+            for (int j = 0; j < distinct; j++) {
+                if (names[j].equalsIgnoreCase(topic)) {
+                    found = j;
+                    break;
+                }
+            }
+            if (found >= 0) {
+                corrects[found] += history[i].getCorrect();
+                totals[found] += history[i].getTotal();
+            } else {
+                names[distinct] = topic;
+                corrects[distinct] = history[i].getCorrect();
+                totals[distinct] = history[i].getTotal();
+                distinct++;
+            }
+        }
+
+        String[][] rows = new String[distinct][];
+        for (int i = 0; i < distinct; i++) {
+            double accuracy = totals[i] == 0 ? 0
+                    : Math.round((corrects[i] * 1000.0) / totals[i]) / 10.0;
+            String band = masteryBandOf(accuracy);
+            int unresolved = mistakes == null ? 0
+                    : mistakes.unresolvedCountForTopic(userId, names[i]);
+            rows[i] = new String[] {
+                    names[i],
+                    String.valueOf(accuracy),
+                    band,
+                    String.valueOf(totals[i]),
+                    String.valueOf(unresolved)
+            };
+        }
+
+        // Selection sort ascending by accuracy (weakest first), then unresolved mistakes desc
+        for (int i = 0; i < distinct - 1; i++) {
+            int pick = i;
+            for (int j = i + 1; j < distinct; j++) {
+                double aj = Double.parseDouble(rows[j][1]);
+                double ap = Double.parseDouble(rows[pick][1]);
+                int mj = Integer.parseInt(rows[j][4]);
+                int mp = Integer.parseInt(rows[pick][4]);
+                if (aj < ap || (aj == ap && mj > mp)) {
+                    pick = j;
+                }
+            }
+            if (pick != i) {
+                String[] temp = rows[i];
+                rows[i] = rows[pick];
+                rows[pick] = temp;
+            }
+        }
+        return rows;
+    }
+
+    /** Human-readable mastery band for a percentage score. */
+    public static String masteryBandOf(double accuracy) {
+        if (accuracy >= 80) { return "Strong"; }
+        if (accuracy >= 65) { return "Good"; }
+        if (accuracy >= 50) { return "Average"; }
+        return "Needs improvement";
     }
 
     /**

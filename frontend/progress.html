@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQuiz - My progress</title>
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
   <div id="site-header"></div>
@@ -12,7 +12,6 @@
   <main class="site-main" id="main-content">
     <div class="page-heading">
       <div>
-        <p class="eyebrow"><span class="eyebrow-dot"></span>My progress</p>
         <h1>Small steps. Real progress.</h1>
         <p class="page-sub">Every number here is calculated by the Java backend from your quiz history.</p>
       </div>
@@ -27,11 +26,48 @@
 
     <!-- Totals -->
     <section class="stats-grid stats-grid-six" aria-label="Totals">
-      <div class="stat-card" style="animation-delay:60ms"><p class="stat-label">Quizzes attempted</p><p id="stat-quizzes" class="stat-value">-</p></div>
-      <div class="stat-card" style="animation-delay:110ms"><p class="stat-label">Questions answered</p><p id="stat-questions" class="stat-value">-</p></div>
-      <div class="stat-card" style="animation-delay:160ms"><p class="stat-label">Correct / incorrect</p><p id="stat-split" class="stat-value">-</p></div>
-      <div class="stat-card" style="animation-delay:210ms"><p class="stat-label">Accuracy</p><p id="stat-accuracy" class="stat-value">-</p></div>
-      <div class="stat-card" style="animation-delay:310ms"><p class="stat-label">Time spent</p><p id="stat-study-time" class="stat-value">-</p></div>
+      <div class="stat-card"><p class="stat-label">Quizzes attempted</p><p id="stat-quizzes" class="stat-value">-</p></div>
+      <div class="stat-card"><p class="stat-label">Questions answered</p><p id="stat-questions" class="stat-value">-</p></div>
+      <div class="stat-card"><p class="stat-label">Correct / incorrect</p><p id="stat-split" class="stat-value">-</p></div>
+      <div class="stat-card"><p class="stat-label">Accuracy</p><p id="stat-accuracy" class="stat-value">-</p></div>
+      <div class="stat-card"><p class="stat-label">Time spent</p><p id="stat-study-time" class="stat-value">-</p></div>
+    </section>
+
+    <!-- Visual analytics: 7-day activity chart + Knowledge Gap Tracker -->
+    <section class="progress-grid" aria-label="Study analytics">
+      <div class="panel">
+        <h2>Last 7 days</h2>
+        <p class="sub">Questions answered each day.</p>
+        <div id="activity-chart" class="bar-chart" aria-label="Daily questions bar chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Knowledge Gap Tracker</h2>
+        <p class="sub">Estimated mastery per topic (weakest first), paired with unresolved mistakes.</p>
+        <div id="mastery-list" class="mastery-list"></div>
+      </div>
+    </section>
+
+    <!-- AI Mistake Notebook -->
+    <section id="mistake-notebook" class="panel history-panel" aria-labelledby="mistakes-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="mistakes-title">AI Mistake Notebook</h2>
+          <p class="page-sub" style="margin-top:3px">Incorrect answers are saved automatically so you can turn mistakes into targeted revision.</p>
+        </div>
+        <div class="row-actions">
+          <label class="check-inline">
+            <input type="checkbox" id="show-resolved-mistakes">
+            <span>Show mastered</span>
+          </label>
+          <button type="button" id="practice-mistakes-btn" class="btn btn-primary btn-sm hidden">
+            <span class="icon" data-icon="play"></span>Practice my mistakes
+          </button>
+        </div>
+      </div>
+      <div id="mistake-filters" class="chip-row" style="padding:14px 24px 0"></div>
+      <div id="mistakes-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading mistake notebook...</div>
+      <ul id="mistakes-list" class="mistake-list"></ul>
+      <p id="mistakes-empty" class="muted hidden">No unresolved mistakes yet. Any wrong answer during a quiz will appear here automatically.</p>
     </section>
 
     <!-- Flagged questions for review -->
@@ -51,7 +87,7 @@
           <thead>
             <tr>
               <th scope="col">Date</th><th scope="col">Topic</th><th scope="col">Questions</th>
-              <th scope="col">Score</th><th scope="col"></th>
+              <th scope="col">Score</th><th scope="col"><span class="visually-hidden">Action</span></th>
             </tr>
           </thead>
           <tbody id="history-body"></tbody>
