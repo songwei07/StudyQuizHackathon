@@ -19,6 +19,11 @@
     current = material;
     $('#material-kind').textContent = material.kind + ' · READY';
     $('#material-name').textContent = material.fileName;
+    const tutorLink = $('#material-tutor-link');
+    if (tutorLink) {
+      tutorLink.href = 'tutor.html?materialId=' + encodeURIComponent(material.materialId)
+        + '&topic=' + encodeURIComponent(material.suggestedTopic || '');
+    }
     $('#material-card').classList.remove('hidden');
     loadVideos(material);
   }

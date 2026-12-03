@@ -83,7 +83,7 @@ public class QuizServer {
         server.createContext("/api/", new ApiHandler());
         server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(8));
         server.start();
-        System.out.println("StudyQuiz server running at http://localhost:" + PORT);
+        System.out.println("StudyMate server running at http://localhost:" + PORT);
         System.out.println("API key configured: " + (new AIHelper().hasApiKey() ? "yes" : "no"));
     }
 

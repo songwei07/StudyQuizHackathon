@@ -1,9 +1,11 @@
-# StudyQuiz
+# StudyMate — Personal AI Study Companion
 
-A quiz-based study web application for the university hackathon.
-**Supporting UN SDG 4: Quality Education** — it turns any topic, or the
-student's own lecture notes, into an interactive quiz with instant feedback,
-progress tracking and a leaderboard.
+An AI-powered personal study companion for the university hackathon.
+**Supporting UN SDG 4: Quality Education** — StudyMate reads your lecture notes,
+coaches you with a hint-first AI Tutor, generates interactive quizzes with instant
+Java grading, records every wrong answer in an AI Mistake Notebook, diagnoses
+weaknesses in a Knowledge Gap Tracker, and builds a personalized daily exam
+revision plan.
 
 ## Tech stack
 

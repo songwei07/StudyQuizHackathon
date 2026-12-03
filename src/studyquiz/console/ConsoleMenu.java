@@ -76,7 +76,7 @@ public class ConsoleMenu {
     /** Run the menu loop until the user quits. */
     public void run() {
         System.out.println("==========================================");
-        System.out.println("  StudyQuiz - console mode");
+        System.out.println("  StudyMate - Personal AI Study Companion");
         System.out.println("==========================================");
         boolean running = true;
         while (running) {

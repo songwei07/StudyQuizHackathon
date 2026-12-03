@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StudyQuiz - Materials</title>
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <title>StudyMate &mdash; Study Materials</title>
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
   <div id="site-header"></div>
@@ -13,7 +13,7 @@
     <div class="page-heading">
       <div>
         <h1>Turn your notes into a quiz</h1>
-        <p class="page-sub">Upload a PDF, PowerPoint, or text file. StudyQuiz extracts the text, generates questions, and suggests videos.</p>
+        <p class="page-sub">Upload a PDF, PowerPoint, or text file. StudyMate extracts the text, grounds your AI Tutor in it, generates quizzes, and suggests videos.</p>
       </div>
     </div>
 
@@ -58,7 +58,10 @@
                 <input type="number" id="material-count" min="5" max="20" value="10" required>
               </div>
             </div>
-            <button type="submit" id="material-start" class="btn btn-primary btn-block btn-lg"><span class="icon" data-icon="spark"></span>Generate quiz from this file<span class="icon arrow" data-icon="arrow"></span></button>
+            <div class="row-actions" style="margin-top:4px">
+              <button type="submit" id="material-start" class="btn btn-primary btn-lg" style="flex:1"><span class="icon" data-icon="spark"></span>Generate quiz<span class="icon arrow" data-icon="arrow"></span></button>
+              <a href="tutor.html" id="material-tutor-link" class="btn btn-secondary btn-lg"><span class="icon" data-icon="message"></span>Ask AI Tutor</a>
+            </div>
           </form>
         </div>
       </section>

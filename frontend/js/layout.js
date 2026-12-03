@@ -14,12 +14,11 @@
   // [file, icon, label, other pages that should highlight this link]
   const NAV_ITEMS = [
     ['index.html', 'grid', 'Overview', []],
-    ['tutor.html', 'message', 'AI Tutor', []],
-    ['study-quiz.html', 'book', 'Study quiz', ['quiz.html', 'results.html']],
+    ['tutor.html', 'message', 'AI Tutor', ['materials.html']],
+    ['study-quiz.html', 'book', 'Practice', ['quiz.html', 'results.html']],
     ['planner.html', 'calendar', 'Planner', []],
-    ['progress.html', 'chart', 'My progress', []],
-    ['leaderboard.html', 'trophy', 'Leaderboard', []],
-    ['materials.html', 'layers', 'Materials', []]
+    ['progress.html', 'chart', 'Progress', []],
+    ['leaderboard.html', 'trophy', 'Leaderboard', []]
   ];
 
   function currentPage() {
@@ -36,7 +35,7 @@
 
     return '<a class="skip-link" href="#main-content">Skip to content</a>' +
       '<header class="site-header"><div class="header-inner">' +
-        '<a class="brand" href="index.html"><span class="brand-mark"><span class="icon" data-icon="book"></span></span>studyquiz<span class="brand-dot">.</span></a>' +
+        '<a class="brand" href="index.html"><span class="brand-mark"><span class="icon" data-icon="book"></span></span>studymate<span class="brand-dot">.</span></a>' +
         '<nav id="main-nav" class="main-nav" aria-label="Main navigation">' + links +
           '<div id="nav-auth" class="nav-auth">' +
             '<span class="guest-chip"><span class="avatar">G</span><span>Guest learner</span></span>' +
@@ -54,8 +53,8 @@
 
   function buildFooter() {
     return '<footer class="site-footer"><div class="footer-inner">' +
-      '<span class="footer-left"><span class="icon" data-icon="book"></span>Made for curious minds. At your own pace.</span>' +
-      '<span>Less scrolling. More knowing. <span class="footer-slash">/</span> StudyQuiz &middot; Supporting UN SDG 4: Quality Education</span>' +
+      '<span class="footer-left"><span class="icon" data-icon="book"></span>StudyMate &middot; Personal AI Study Companion</span>' +
+      '<span>Diagnose gaps. Master mistakes. Ace exams. <span class="footer-slash">/</span> Supporting UN SDG 4: Quality Education</span>' +
       '</div></footer>';
   }
 

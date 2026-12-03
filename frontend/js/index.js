@@ -10,8 +10,8 @@
   const member = isMember(user);
 
   $('#welcome-message').textContent = member
-    ? 'Back where you left off, ' + user.displayName + '.'
-    : 'StudyQuiz writes the questions, checks every answer in Java, and keeps your progress on this computer.';
+    ? 'Welcome back, ' + user.displayName + '. Pick up your revision loop right where you left off.'
+    : 'StudyMate reads your lecture notes, diagnoses knowledge gaps, tracks every mistake, and plans your daily exam revision.';
   $('#guest-note').classList.toggle('hidden', member);
   $('#guest-signup-button').addEventListener('click', function () { openAuthDialog('signup'); });
 
@@ -124,10 +124,21 @@
       }
     }
     const badge = $('#focus-mistakes-count');
+    const count = Number(unresolvedMistakes) || 0;
     if (badge) {
-      const count = Number(unresolvedMistakes) || 0;
       badge.textContent = count + ' open';
       badge.className = count > 0 ? 'badge badge-danger' : 'badge badge-success';
+    }
+    const gapsStatus = $('#cycle-gaps-status');
+    if (gapsStatus) {
+      gapsStatus.textContent = count > 0
+        ? (count + ' mistake' + (count === 1 ? '' : 's') + ' to fix \u2192')
+        : 'All clear \u00b7 View mastery \u2192';
+    }
+    const planStatus = $('#cycle-plan-status');
+    if (planStatus && upcomingExam) {
+      planStatus.textContent = upcomingExam.daysLeft + 'd left \u00b7 '
+        + upcomingExam.tasksDone + '/' + upcomingExam.tasksTotal + ' done \u2192';
     }
   }
 

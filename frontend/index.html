@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StudyQuiz - Overview</title>
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <title>StudyMate &mdash; Personal AI Study Companion</title>
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
   <div id="site-header"></div>
@@ -12,32 +12,73 @@
   <main class="site-main" id="main-content">
     <div class="page-heading">
       <div>
-        <h1>Practice quizzes from any topic or your notes.</h1>
-        <p id="welcome-message" class="page-sub">StudyQuiz writes the questions, checks every answer in Java, and keeps your progress on this computer. No account needed to start.</p>
+        <h1>Your personal AI study companion.</h1>
+        <p id="welcome-message" class="page-sub">StudyMate reads your lecture notes, diagnoses knowledge gaps, tracks every mistake, and plans your daily exam revision.</p>
       </div>
     </div>
 
     <div id="dashboard-error" class="banner error hidden" role="alert"></div>
 
     <div class="dash-stack">
-      <!-- Upload hero: bespoke midnight desk artwork + primary action -->
-      <section id="hero" class="hero" aria-label="Upload study materials">
+      <!-- Hero: single clear StudyMate thesis + bespoke midnight desk artwork -->
+      <section id="hero" class="hero" aria-label="StudyMate overview">
         <div class="hero-bg" aria-hidden="true"></div>
         <div class="hero-shade" aria-hidden="true"></div>
 
         <div class="hero-copy">
-          <h2>Upload your notes.<br>Get a quiz with<br>real <span class="hl">clarity.<svg viewBox="0 0 240 12" fill="none" aria-hidden="true"><path d="M2 9Q120-3 238 5" stroke="#d4f07d" stroke-width="2.5" stroke-linecap="round"/></svg></span></h2>
-          <p class="lede">Drop a PDF, PowerPoint or text file. StudyQuiz reads it, generates practice questions, and explains every answer.</p>
+          <h2>Find what you miss.<br><span class="hl">Master it<svg viewBox="0 0 240 12" fill="none" aria-hidden="true"><path d="M2 9Q120-3 238 5" stroke="#d4f07d" stroke-width="2.5" stroke-linecap="round"/></svg></span> before<br>the exam.</h2>
+          <p class="lede">Upload lecture notes, learn with a hint-first AI tutor, practice with instant Java-graded quizzes, and follow a daily revision plan weighted to your weak spots.</p>
           <div class="hero-actions">
-            <a href="materials.html" id="upload-materials-link" class="btn btn-lime"><span class="icon" data-icon="upload"></span>Upload study materials<span class="icon arrow" data-icon="arrow"></span></a>
-            <a href="study-quiz.html" class="hero-link"><span class="icon" data-icon="book"></span>Or type a topic</a>
+            <a href="study-quiz.html" class="btn btn-lime"><span class="icon" data-icon="play"></span>Start practicing<span class="icon arrow" data-icon="arrow"></span></a>
+            <a href="materials.html" id="upload-materials-link" class="hero-link"><span class="icon" data-icon="upload"></span>Upload notes</a>
+            <a href="tutor.html" class="hero-link"><span class="icon" data-icon="message"></span>Ask AI Tutor</a>
           </div>
           <div class="hero-meta-strip">
             <span><span class="icon" data-icon="layers"></span>PDF &middot; PPTX &middot; TXT</span>
-            <span><span class="icon" data-icon="check"></span>Instant Java grading</span>
-            <span><span class="icon" data-icon="shield"></span>No sign-up needed</span>
+            <span><span class="icon" data-icon="target"></span>Auto Mistake Notebook</span>
+            <span><span class="icon" data-icon="calendar"></span>Weighted Exam Planner</span>
           </div>
         </div>
+      </section>
+
+      <!-- The 4-step StudyMate Learning Cycle (one connected product, live Java status) -->
+      <section class="cycle-strip" aria-label="StudyMate learning cycle">
+        <a href="tutor.html" class="cycle-step">
+          <div class="cycle-step-top">
+            <span class="cycle-num">01</span>
+            <span class="icon" data-icon="message"></span>
+          </div>
+          <h3>Learn from notes</h3>
+          <p>Hint-first AI Tutor grounded in your uploaded slides &amp; weak areas.</p>
+          <span class="cycle-status" id="cycle-tutor-status">Open AI Tutor &rarr;</span>
+        </a>
+        <a href="study-quiz.html" class="cycle-step">
+          <div class="cycle-step-top">
+            <span class="cycle-num">02</span>
+            <span class="icon" data-icon="book"></span>
+          </div>
+          <h3>Test yourself</h3>
+          <p>MCQ, fill-in-the-blank &amp; ordering quizzes graded in Java.</p>
+          <span class="cycle-status" id="cycle-quiz-status">Start a quiz &rarr;</span>
+        </a>
+        <a href="progress.html#mistake-notebook" class="cycle-step">
+          <div class="cycle-step-top">
+            <span class="cycle-num">03</span>
+            <span class="icon" data-icon="target"></span>
+          </div>
+          <h3>Fix gaps &amp; mistakes</h3>
+          <p>Every wrong answer is saved and turned into targeted revision.</p>
+          <span class="cycle-status" id="cycle-gaps-status">View mastery &rarr;</span>
+        </a>
+        <a href="planner.html" class="cycle-step">
+          <div class="cycle-step-top">
+            <span class="cycle-num">04</span>
+            <span class="icon" data-icon="calendar"></span>
+          </div>
+          <h3>Follow exam plan</h3>
+          <p>Daily study blocks weighted toward your weakest topics.</p>
+          <span class="cycle-status" id="cycle-plan-status">Set exam date &rarr;</span>
+        </a>
       </section>
 
       <div id="dashboard-loading" class="loading"><div class="spinner" aria-hidden="true"></div> Loading your dashboard...</div>
@@ -71,20 +112,7 @@
           </section>
         </div>
 
-        <aside class="dash-side" aria-label="Streak and account">
-          <!-- Learning streak -->
-          <section class="panel streak-panel is-idle" aria-labelledby="streak-title">
-            <h2 id="streak-title">Learning streak</h2>
-            <div class="streak-body">
-              <span class="streak-flame"><span class="icon" data-icon="flame"></span></span>
-              <div class="streak-figure">
-                <span class="streak-count" id="streak-count">0</span>
-                <span class="streak-caption">day<span id="streak-plural">s</span> in a row</span>
-              </div>
-            </div>
-            <p class="streak-foot" id="streak-foot">Finish one quiz a day to keep your study streak alive.</p>
-          </section>
-
+        <aside class="dash-side" aria-label="Study focus and streak">
           <!-- StudyMate Focus: Upcoming Exam + Mistake Notebook + AI Tutor -->
           <section class="panel focus-panel" aria-labelledby="focus-title">
             <div class="focus-head">
@@ -103,7 +131,24 @@
                 <span><span class="icon" data-icon="message"></span>Ask AI Personal Tutor</span>
                 <span class="icon" data-icon="arrow"></span>
               </a>
+              <a href="materials.html" class="focus-row">
+                <span><span class="icon" data-icon="upload"></span>Upload Lecture Notes</span>
+                <span class="icon" data-icon="arrow"></span>
+              </a>
             </div>
+          </section>
+
+          <!-- Learning streak -->
+          <section class="panel streak-panel is-idle" aria-labelledby="streak-title">
+            <h2 id="streak-title">Learning streak</h2>
+            <div class="streak-body">
+              <span class="streak-flame"><span class="icon" data-icon="flame"></span></span>
+              <div class="streak-figure">
+                <span class="streak-count" id="streak-count">0</span>
+                <span class="streak-caption">day<span id="streak-plural">s</span> in a row</span>
+              </div>
+            </div>
+            <p class="streak-foot" id="streak-foot">Finish one quiz a day to keep your study streak alive.</p>
           </section>
 
           <div id="guest-note" class="side-note hidden">

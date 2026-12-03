@@ -30,7 +30,7 @@ import studyquiz.manager.UserManager;
 public class Main {
 
     public static void main(String[] args) {
-        System.out.println("Starting StudyQuiz...");
+        System.out.println("Starting StudyMate...");
 
         // Shared business logic (one instance, used by BOTH interfaces).
         UserManager users = new UserManager();
@@ -60,6 +60,6 @@ public class Main {
                 ai, flags, mistakes, planner, tutor);
         menu.run();
 
-        System.out.println("StudyQuiz stopped.");
+        System.out.println("StudyMate stopped.");
     }
 }

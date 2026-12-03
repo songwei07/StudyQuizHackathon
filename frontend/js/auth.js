@@ -94,7 +94,7 @@ function buildAuthDialog() {
   dialog.innerHTML =
     '<div class="dialog-body">' +
       '<div class="dialog-head">' +
-        '<h2 id="auth-dialog-title">A little note from StudyQuiz</h2>' +
+        '<h2 id="auth-dialog-title">Welcome to StudyMate</h2>' +
         '<button type="button" id="auth-close" class="dialog-close" aria-label="Close">' + iconSvg('close').replace('<svg', '<svg class="icon"') + '</button>' +
       '</div>' +
       '<p id="auth-reason" class="dialog-reason"></p>' +

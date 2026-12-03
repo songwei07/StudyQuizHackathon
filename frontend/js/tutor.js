@@ -29,10 +29,11 @@
   modeHintBtn.addEventListener('click', function () { setMode('HINT'); });
   modeExplainBtn.addEventListener('click', function () { setMode('EXPLAIN'); });
 
-  // Deep-link support from Knowledge Gap Tracker or Mistake Notebook (?topic=...)
+  // Deep-link support from Materials, Knowledge Gap Tracker, or Mistake Notebook
   const params = new URLSearchParams(window.location.search);
   const presetTopic = params.get('topic');
   const presetQuestion = params.get('q');
+  const presetMaterialId = params.get('materialId') || '';
   if (presetTopic) {
     $('#tutor-topic').value = presetTopic.slice(0, 80);
   }
@@ -61,6 +62,9 @@
         value: '',
         label: items.length > 0 ? 'General study mode (or choose one of your files)' : 'General study mode (no files uploaded yet)'
       });
+      if (presetMaterialId) {
+        $('#tutor-material').value = presetMaterialId;
+      }
     } catch (error) {
       // Keep default option if materials cannot be fetched
     }

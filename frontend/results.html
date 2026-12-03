@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StudyQuiz - Results</title>
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <title>StudyMate &mdash; Quiz Summary</title>
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
   <div id="site-header"></div>
@@ -47,10 +47,14 @@
       <!-- Revision quiz from the questions this student got wrong -->
       <div id="revise-box" class="revise-box hidden">
         <div>
-          <h2>Turn your mistakes into revision.</h2>
-          <p>You got <strong id="revise-count">0</strong> question<span id="revise-plural">s</span> wrong. Generate a fresh quiz that retests those same concepts.</p>
+          <h2>Saved to your Mistake Notebook.</h2>
+          <p>You missed <strong id="revise-count">0</strong> question<span id="revise-plural">s</span>. Retest those exact concepts now, review them in your notebook, or rebalance your exam plan.</p>
         </div>
-        <button type="button" id="revise-button" class="btn btn-lime"><span class="icon" data-icon="play"></span>Revise wrong questions<span class="icon arrow" data-icon="arrow"></span></button>
+        <div class="row-actions">
+          <button type="button" id="revise-button" class="btn btn-lime"><span class="icon" data-icon="play"></span>Revise wrong questions<span class="icon arrow" data-icon="arrow"></span></button>
+          <a href="progress.html#mistake-notebook" class="btn btn-secondary">Mistake Notebook</a>
+          <a href="planner.html" class="btn btn-ghost">Update Plan</a>
+        </div>
       </div>
 
       <!-- Guests cannot appear on the leaderboard -->
