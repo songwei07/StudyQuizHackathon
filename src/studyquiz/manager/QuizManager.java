@@ -234,7 +234,7 @@ public class QuizManager {
                                            String fallback) {
         String prompt = "A student answered a quiz question wrongly. Explain in 2-3 short "
                 + "sentences why their answer is wrong and what the correct answer is. "
-                + "Be friendly and encouraging.\n"
+                + "Be friendly and encouraging. Use plain text only: no markdown, no LaTeX, no emoji.\n"
                 + "Question: " + question.getText() + "\n"
                 + "Student's answer: " + (givenAnswer == null ? "(empty)" : givenAnswer) + "\n"
                 + "Correct answer: " + question.correctAnswerText() + "\n"
@@ -242,7 +242,7 @@ public class QuizManager {
         try {
             String aiText = ai.ask(prompt);
             if (aiText != null && !aiText.trim().isEmpty()) {
-                return aiText.trim();
+                return cleanAiText(aiText);
             }
             return fallback;
         } catch (AIServiceException error) {
@@ -316,7 +316,7 @@ public class QuizManager {
                 + "FIB | question text with ______ blank | explanation | accepted answer\n"
                 + "ORDER | question text | explanation | item1 ; item2 ; item3 ; item4 (items in "
                 + "the CORRECT order)\n"
-                + "Every line: one question. No numbering, no extra commentary.";
+                + "Every line: one question. No numbering, no extra commentary. Use plain text only: no markdown symbols, no LaTeX, no emoji.";
         String reply = ai.ask(prompt);
         Question[] generated = parseAiQuestions(reply, topic, count);
         if (generated.length < 5) {
@@ -349,7 +349,7 @@ public class QuizManager {
                 + "FIB | question text with ______ blank | explanation | accepted answer\n"
                 + "ORDER | question text | explanation | item1 ; item2 ; item3 ; item4 (items in "
                 + "the CORRECT order)\n"
-                + "Every line: one question. No numbering, no extra commentary.";
+                + "Every line: one question. No numbering, no extra commentary. Use plain text only: no markdown symbols, no LaTeX, no emoji.";
         String reply = ai.ask(prompt);
         Question[] generated = parseAiQuestions(reply, "Revision", count);
         if (generated.length < 5) {
@@ -373,7 +373,7 @@ public class QuizManager {
                 + "FIB | question text with ______ blank | explanation | accepted answer\n"
                 + "ORDER | question text | explanation | item1 ; item2 ; item3 ; item4 (items in "
                 + "the CORRECT order)\n"
-                + "Every line: one question. No numbering, no extra commentary.";
+                + "Every line: one question. No numbering, no extra commentary. Use plain text only: no markdown symbols, no LaTeX, no emoji.";
         String reply = ai.ask(prompt);
         Question[] generated = parseAiQuestions(reply, material.suggestedTopic(), count);
         if (generated.length < 5) {
@@ -410,6 +410,46 @@ public class QuizManager {
         return exact;
     }
 
+    /**
+     * Clean AI text for display: strip markdown emphasis (*, **, _),
+     * LaTeX commands (\frac, \theta, \pi etc), wrapping $ signs,
+     * backslash escapes, and emoji. Plain String replacements only.
+     */
+    private String cleanAiText(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String text = raw;
+        // markdown emphasis around words: **bold** or *italic* -> inner text
+        text = text.replaceAll("\\*\\*([^*]+)\\*\\*", "$1");
+        text = text.replaceAll("\\*([^*]+)\\*", "$1");
+        text = text.replaceAll("_([^_]{2,})_", "$1");
+        // LaTeX delimiters
+        text = text.replace("$$", "").replace("$", "");
+        // common LaTeX commands -> readable words/symbols
+        text = text.replace("\\frac", "fraction ");
+        text = text.replace("\\theta", "theta");
+        text = text.replace("\\pi", "pi");
+        text = text.replace("\\alpha", "alpha");
+        text = text.replace("\\beta", "beta");
+        text = text.replace("\\sqrt", "square root of ");
+        text = text.replace("\\times", " x ");
+        text = text.replace("\\div", " / ");
+        text = text.replace("\\pm", "+/-");
+        text = text.replace("\\leq", "<=");
+        text = text.replace("\\geq", ">=");
+        text = text.replace("\\neq", "!=");
+        text = text.replace("\\rightarrow", "->");
+        text = text.replace("\\infty", "infinity");
+        text = text.replace("\\%", "%");
+        // leftover stray backslash commands (\anything -> the word)
+        text = text.replaceAll("\\\\([A-Za-z]+)", "$1");
+        text = text.replace("\\{", "{").replace("\\}", "}");
+        // emoji ranges (rocket, sparkles, faces, hands, symbols)
+        text = text.replaceAll("[\uD83D\uDE00-\uD83E\uDDFF\u2600-\u27BF\uFE0F]", "");
+        return text.trim();
+    }
+
     /** Parse ONE AI line into a Question of the right subclass. */
     private Question parseAiLine(String line, String topic, int number) {
         String[] parts = line.split("\\|");
@@ -417,9 +457,9 @@ public class QuizManager {
             return null;
         }
         String type = parts[0].trim().toUpperCase();
-        String text = parts[1].trim();
-        String explanation = parts[2].trim();
-        String payload = joinTail(parts);
+        String text = cleanAiText(parts[1]);
+        String explanation = cleanAiText(parts[2]);
+        String payload = cleanAiText(joinTail(parts));
         String id = "A" + System.currentTimeMillis() % 100000000 + "_" + number;
         String difficulty = "MEDIUM";
 

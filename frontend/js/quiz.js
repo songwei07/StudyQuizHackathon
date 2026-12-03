@@ -191,7 +191,15 @@
     return $all('#order-list .order-item').map(function (item) { return item.dataset.id; }).join(',');
   }
 
-  /* ---------- checking an answer ---------- */
+  
+/** Render leftover markdown emphasis as real bold/italic (escaped input). */
+function formatAiText(escaped) {
+  return escaped
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+/* ---------- checking an answer ---------- */
 
   function lockAnswerArea(question, result, given) {
     if (question.type === 'MCQ') {
@@ -221,7 +229,7 @@
     panel.className = 'feedback-panel ' + (result.correct ? 'correct' : 'incorrect');
     panel.innerHTML =
       '<p>Correct answer: <strong>' + escapeHtml(result.correctAnswer) + '</strong></p>' +
-      '<p>' + escapeHtml(result.explanation) + '</p>' +
+      '<p>' + formatAiText(escapeHtml(result.explanation)) + '</p>' +
       (result.pointsEarned > 0 ? '<p class="hint">+' + escapeHtml(result.pointsEarned) + ' points</p>' : '');
     panel.classList.remove('hidden');
 
