@@ -18,8 +18,11 @@
   const params = new URLSearchParams(window.location.search);
 
   if (params.get('mock') === '1') { sessionStorage.setItem('studyquiz_mock', '1'); }
-  if (params.get('mock') === '0') { sessionStorage.removeItem('studyquiz_mock'); }
-  window.MOCK_MODE = sessionStorage.getItem('studyquiz_mock') === '1';
+  if (params.get('mock') === '0') { sessionStorage.setItem('studyquiz_mock', '0'); }
+  const host = (window.location && window.location.hostname) || '';
+  const isStaticHost = /\.vercel\.app$/i.test(host) || window.location.protocol === 'file:';
+  const storedMock = sessionStorage.getItem('studyquiz_mock');
+  window.MOCK_MODE = storedMock === '1' || (storedMock !== '0' && isStaticHost);
   if (!window.MOCK_MODE) { return; }
 
   if (params.get('reset') === '1') {
@@ -320,6 +323,15 @@
         const pointsEarned = correct && member ? perLevel[q.difficulty] : 0;
         s.answered[q.id] = true;
         if (correct) { s.correct++; }
+        else {
+          state.mistakes = state.mistakes || [];
+          state.mistakes.unshift({
+            mistakeId: 'MK' + Date.now(), topic: q.topic, difficulty: q.difficulty,
+            questionText: q.text, studentAnswer: given || '(blank)', correctAnswer: correctAnswer,
+            explanation: q.explanation, status: 'UNRESOLVED', recordedAt: nowStamp()
+          });
+          saveState();
+        }
         s.points += pointsEarned;
         return { correct: correct, correctAnswer: correctAnswer, correctOptionId: correctOptionId, explanation: q.explanation, pointsEarned: pointsEarned };
       }
@@ -423,12 +435,27 @@
         const t = m.suggestedTopic;
         const concepts = [
           ['Core ideas of ' + t, 'A friendly overview before the details.', t + ' explained for beginners'],
-          ['Worked examples', 'Seeing problems solved step by step.', t + ' worked examples'],
-          ['Common mistakes', 'Avoid the traps most students fall into.', t + ' common mistakes'],
-          ['Exam revision', 'A quick recap close to the test.', t + ' revision summary']
+          ['Worked examples: ' + t, 'Seeing problems solved step by step.', t + ' worked examples'],
+          ['Common mistakes in ' + t, 'Avoid the traps most students fall into.', t + ' common mistakes'],
+          ['Exam revision: ' + t, 'A quick recap close to the test.', t + ' revision summary']
         ];
         return { topic: t, suggestions: concepts.map(function (c) {
-          return { concept: c[0], why: c[1], query: c[2], searchUrl: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(c[2]) };
+          const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(c[2]);
+          return { concept: c[0], title: c[0], channel: 'YouTube Study Search', why: c[1], query: c[2], watchUrl: url, searchUrl: url, thumbnailUrl: '' };
+        }) };
+      }
+
+      case 'POST /api/videos/topic': {
+        const t = String((body && body.topic) || 'Study topic').trim();
+        const concepts = [
+          [t + ' — Core Concepts Explained', 'Clear introduction covering the fundamentals.', t + ' explained for beginners'],
+          [t + ' — Worked Examples', 'Step-by-step practice problems and solutions.', t + ' worked examples'],
+          [t + ' — Common Mistakes to Avoid', 'Spot and fix the most frequent exam errors.', t + ' common mistakes'],
+          [t + ' — Quick Revision Summary', 'Fast recap right before a quiz or exam.', t + ' revision summary']
+        ];
+        return { topic: t, suggestions: concepts.map(function (c) {
+          const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(c[2]);
+          return { concept: c[0], title: c[0], channel: 'YouTube Study Search', why: c[1], query: c[2], watchUrl: url, searchUrl: url, thumbnailUrl: '' };
         }) };
       }
 
