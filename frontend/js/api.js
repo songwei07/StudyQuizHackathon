@@ -90,7 +90,10 @@
    Errors: a non-200 status with {"error": "message", "code": "OPTIONAL_CODE"}.
    ========================================================== */
 
-const API_BASE = ''; // same origin as the page (the Java server serves both)
+// Same origin on localhost and Render; when hosted on Vercel, call the live Render Java backend.
+const API_BASE = /\.vercel\.app$/i.test((window.location && window.location.hostname) || '')
+  ? 'https://studyquizhackathons.onrender.com'
+  : '';
 
 /** Send one request and return parsed JSON, or throw an Error (with .code when the backend gives one). */
 async function apiRequest(method, path, body) {

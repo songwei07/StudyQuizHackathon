@@ -18,11 +18,8 @@
   const params = new URLSearchParams(window.location.search);
 
   if (params.get('mock') === '1') { sessionStorage.setItem('studyquiz_mock', '1'); }
-  if (params.get('mock') === '0') { sessionStorage.setItem('studyquiz_mock', '0'); }
-  const host = (window.location && window.location.hostname) || '';
-  const isStaticHost = /\.vercel\.app$/i.test(host) || window.location.protocol === 'file:';
-  const storedMock = sessionStorage.getItem('studyquiz_mock');
-  window.MOCK_MODE = storedMock === '1' || (storedMock !== '0' && isStaticHost);
+  if (params.get('mock') === '0') { sessionStorage.removeItem('studyquiz_mock'); }
+  window.MOCK_MODE = sessionStorage.getItem('studyquiz_mock') === '1';
   if (!window.MOCK_MODE) { return; }
 
   if (params.get('reset') === '1') {
