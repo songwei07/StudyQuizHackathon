@@ -130,6 +130,11 @@ public class AIHelper {
                 System.err.println("Could not read " + path + ": " + error.getMessage());
             }
         }
+        // Cloud deployment fallback: read AI_API_KEY env var when config.txt is not on disk.
+        String envKey = System.getenv("AI_API_KEY");
+        if (envKey != null && !envKey.trim().isEmpty()) {
+            return envKey.trim();
+        }
         return null;
     }
 
@@ -273,11 +278,7 @@ public class AIHelper {
      * ({"choices":[{"message":{"content":"HERE"}}]}) with indexOf/substring.
      */
     private String extractChatContent(String response) {
-        int content = response.indexOf("\"content\":\"");
-        if (content < 0) {
-            return null;
-        }
-        return unescapeJsonString(response, content + "\"content\":\"".length());
+        return extractQuotedField(response, "content");
     }
 
     /**
@@ -286,11 +287,34 @@ public class AIHelper {
      * same way.
      */
     private String extractText(String response) {
-        int text = response.indexOf("\"text\":\"");
-        if (text < 0) {
-            return null;
+        return extractQuotedField(response, "text");
+    }
+
+    /** Find "fieldName" : "..." with optional spaces around the colon. */
+    private String extractQuotedField(String json, String fieldName) {
+        String keyToken = "\"" + fieldName + "\"";
+        int searchFrom = 0;
+        while (searchFrom < json.length()) {
+            int keyPos = json.indexOf(keyToken, searchFrom);
+            if (keyPos < 0) {
+                return null;
+            }
+            int i = keyPos + keyToken.length();
+            while (i < json.length() && " \t\r\n".indexOf(json.charAt(i)) >= 0) {
+                i++;
+            }
+            if (i < json.length() && json.charAt(i) == ':') {
+                i++;
+                while (i < json.length() && " \t\r\n".indexOf(json.charAt(i)) >= 0) {
+                    i++;
+                }
+                if (i < json.length() && json.charAt(i) == '"') {
+                    return unescapeJsonString(json, i + 1);
+                }
+            }
+            searchFrom = keyPos + keyToken.length();
         }
-        return unescapeJsonString(response, text + "\"text\":\"".length());
+        return null;
     }
 
     /** Read one JSON string starting after its opening quote, handling escapes. */

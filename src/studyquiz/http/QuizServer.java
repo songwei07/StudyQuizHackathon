@@ -76,14 +76,31 @@ public class QuizServer {
                 flags, mistakes, planner, tutor);
     }
 
-    /** Start the server on the given port. */
+    /** Resolve the listening port: PORT env var (for cloud hosts like Render) or default 8765. */
+    public static int resolvePort() {
+        String envPort = System.getenv("PORT");
+        if (envPort != null && !envPort.trim().isEmpty()) {
+            try {
+                int parsed = Integer.parseInt(envPort.trim());
+                if (parsed > 0 && parsed <= 65535) {
+                    return parsed;
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall back to default local port.
+            }
+        }
+        return PORT;
+    }
+
+    /** Start the server on the resolved port. */
     public void start() throws IOException {
-        server = HttpServer.create(new InetSocketAddress(PORT), 0);
+        int port = resolvePort();
+        server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/", new StaticHandler());
         server.createContext("/api/", new ApiHandler());
         server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(8));
         server.start();
-        System.out.println("StudyMate server running at http://localhost:" + PORT);
+        System.out.println("StudyMate server running at http://localhost:" + port);
         System.out.println("API key configured: " + (new AIHelper().hasApiKey() ? "yes" : "no"));
     }
 
@@ -101,6 +118,14 @@ public class QuizServer {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
             String method = exchange.getRequestMethod();
+            // Handle CORS preflight requests so a separate static frontend (e.g. Vercel) can call this API.
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                applyCorsHeaders(exchange);
+                applySecurityHeaders(exchange);
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
             String path = exchange.getRequestURI().getPath();
             // The body is read ONCE here with a hard size cap to prevent OOM DoS;
             // uploads need the raw bytes, JSON endpoints need the UTF-8 text form.
@@ -147,6 +172,17 @@ public class QuizServer {
         return buffer.toByteArray();
     }
 
+    /** Add CORS headers so the frontend works both same-origin and from Vercel. */
+    private void applyCorsHeaders(HttpExchange exchange) {
+        Headers responseHeaders = exchange.getResponseHeaders();
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        responseHeaders.set("Access-Control-Allow-Origin",
+                (origin != null && !origin.trim().isEmpty()) ? origin : "*");
+        responseHeaders.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        responseHeaders.set("Access-Control-Allow-Headers", "Content-Type, X-User-Id, X-File-Name");
+        responseHeaders.set("Vary", "Origin");
+    }
+
     /** Add baseline security headers to every HTTP response. */
     private void applySecurityHeaders(HttpExchange exchange) {
         Headers responseHeaders = exchange.getResponseHeaders();
@@ -158,6 +194,7 @@ public class QuizServer {
     /** Send a JSON reply with the right status. */
     private void sendJson(HttpExchange exchange, int status, String json) throws IOException {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        applyCorsHeaders(exchange);
         applySecurityHeaders(exchange);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.sendResponseHeaders(status, bytes.length);

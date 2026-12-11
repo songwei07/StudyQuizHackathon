@@ -1,0 +1,7 @@
+out/
+data/
+.git/
+.idea/
+.deps/
+*.log
+.DS_Store

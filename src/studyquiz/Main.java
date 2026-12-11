@@ -51,11 +51,28 @@ public class Main {
             server.start();
         } catch (IOException error) {
             System.err.println("Could not start the server: " + error.getMessage());
-            System.err.println("Is port " + QuizServer.PORT + " already in use?");
+            System.err.println("Is port " + QuizServer.resolvePort() + " already in use?");
             return;
         }
 
-        // 2. Run the console menu in the same process.
+        // 2. In cloud/headless containers (PORT or HEADLESS set), keep the web server
+        // running without blocking on an interactive terminal. Locally, start ConsoleMenu.
+        String headless = System.getenv("HEADLESS");
+        String portEnv = System.getenv("PORT");
+        boolean isHeadless = "true".equalsIgnoreCase(headless)
+                || "1".equals(headless)
+                || (portEnv != null && !portEnv.trim().isEmpty() && System.console() == null);
+        if (isHeadless) {
+            System.out.println("Running in headless server mode (console menu skipped).");
+            try {
+                Thread.currentThread().join();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
+
+        // Run the console menu in the same process for local/assignment use.
         ConsoleMenu menu = new ConsoleMenu(users, quizzes, progress, materials,
                 ai, flags, mistakes, planner, tutor);
         menu.run();
